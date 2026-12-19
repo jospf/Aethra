@@ -1,5 +1,5 @@
 # Stage 1: Build the frontend React app
-FROM node:18-alpine AS frontend-builder
+FROM node:22-alpine AS frontend-builder
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
 RUN npm ci
@@ -7,11 +7,11 @@ COPY frontend/ ./
 RUN npm run build
 
 # Stage 2: Serve using Python/FastAPI
-FROM python:3.9-slim
+FROM python:3.12-slim
 WORKDIR /app
 
-# Install system dependencies (like curl for container health check)
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install security updates and system dependencies (like curl for container health check)
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
