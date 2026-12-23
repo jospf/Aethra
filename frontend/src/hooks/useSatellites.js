@@ -3,30 +3,32 @@ import { useState, useEffect } from 'react';
 /**
  * Hook to fetch satellite constellation data
  * @param {string} group - 'gps', 'iridium', 'starlink'
- * @param {number} intervalMs - Poll interval in ms (default 10s)
+ * @param {boolean} enabled - Enable/disable polling
+ * @param {number} intervalMs - Poll interval in ms (default 15s)
  */
-export function useSatellites(group, intervalMs = 10000) {
+export function useSatellites(group, enabled = false, intervalMs = 15000) {
     const [data, setData] = useState(null);
-    const [loading, setLoading] = useState(true);
-
-    // Auto-refresh logic handled here or by parent?
-    // Let's do auto-refresh here.
+    const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        let isMounted = true;
+        if (!enabled || !group) return;
+
+        const controller = new AbortController();
 
         const fetchData = async () => {
-            if (!group) return;
             try {
-                const response = await fetch(`/api/satellites/${group}`);
+                setLoading(true);
+                const response = await fetch(`/api/satellites/${group}`, { signal: controller.signal });
                 if (!response.ok) throw new Error('Failed to fetch');
                 const json = await response.json();
-                if (isMounted) {
-                    setData(json);
+                setData(json);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                console.error(`Error fetching satellites (${group}):`, err);
+            } finally {
+                if (!controller.signal.aborted) {
                     setLoading(false);
                 }
-            } catch (err) {
-                console.error(`Error fetching satellites (${group}):`, err);
             }
         };
 
@@ -34,10 +36,10 @@ export function useSatellites(group, intervalMs = 10000) {
         const interval = setInterval(fetchData, intervalMs);
 
         return () => {
-            isMounted = false;
+            controller.abort();
             clearInterval(interval);
         };
-    }, [group, intervalMs]);
+    }, [group, enabled, intervalMs]);
 
     return { data, loading };
 }

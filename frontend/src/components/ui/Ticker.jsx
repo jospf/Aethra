@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react';
 import { useSpaceWeather } from '../../hooks/useSpaceWeather';
 
-export default function Ticker({ earthquakeData, volcanoData, moonData, issData }) {
-    const spaceWeather = useSpaceWeather();
+export default function Ticker({ earthquakeData, volcanoData, moonData, issData, enabled = true }) {
+    const spaceWeather = useSpaceWeather(enabled);
     const tickerItems = useMemo(() => {
         const items = [];
 
@@ -46,46 +46,54 @@ export default function Ticker({ earthquakeData, volcanoData, moonData, issData 
             );
         }
 
-        if (issData && issData.latitude && issData.longitude) {
+        if (issData && issData.latitude != null && issData.longitude != null) {
+            const alt = issData.altitude_km ?? issData.altitude;
+            const altText = Number.isFinite(alt) ? ` (Alt: ${Math.round(alt)} km)` : '';
+            const latDir = issData.latitude >= 0 ? 'N' : 'S';
+            const lonDir = issData.longitude >= 0 ? 'E' : 'W';
             items.push(
                 <span key="iss" className="text-cyan-400 mx-8">
-                    🛰️ ISS Position: {issData.latitude.toFixed(2)}°N, {issData.longitude.toFixed(2)}°E (Alt: {Math.round(issData.altitude)} km)
+                    🛰️ ISS Position: {Math.abs(issData.latitude).toFixed(2)}°{latDir}, {Math.abs(issData.longitude).toFixed(2)}°{lonDir}{altText}
                 </span>
             );
         }
 
-        // 4. Space Weather Data
+        // 4. Space Weather Data (live NOAA SWPC via backend gateway)
         if (spaceWeather && !spaceWeather.loading) {
-            items.push(
-                <span key="solar-wind" className="text-yellow-400 font-semibold mx-8">
-                    ☀️ SOLAR WIND: {spaceWeather.solarWindSpeed} km/s
-                </span>
-            );
-            items.push(
-                <span key="kp-index" className={`font-semibold mx-8 ${spaceWeather.kpIndex >= 4.0 ? 'text-red-400 animate-pulse' : 'text-green-400'}`}>
-                    🧲 GEOMAGNETIC SCALE: Kp-{spaceWeather.kpIndex.toFixed(2)} ({spaceWeather.geomagneticStormLevel})
-                </span>
-            );
+            const estSuffix = spaceWeather.isSimulated ? ' (EST)' : '';
+            if (spaceWeather.solarWindSpeed != null) {
+                items.push(
+                    <span key="solar-wind" className="text-yellow-400 font-semibold mx-8">
+                        ☀️ SOLAR WIND: {spaceWeather.solarWindSpeed} km/s{estSuffix}
+                    </span>
+                );
+            }
+            if (spaceWeather.kpIndex != null) {
+                const bzText = spaceWeather.bzGsm != null ? ` • Bz: ${spaceWeather.bzGsm} nT` : '';
+                items.push(
+                    <span key="kp-index" className={`font-semibold mx-8 ${spaceWeather.kpIndex >= 4.0 ? 'text-red-400 animate-pulse' : 'text-green-400'}`}>
+                        🧲 GEOMAGNETIC SCALE: Kp-{spaceWeather.kpIndex.toFixed(2)} ({spaceWeather.geomagneticStormLevel}){bzText}{estSuffix}
+                    </span>
+                );
+            }
             if (spaceWeather.solarFlare) {
                 items.push(
                     <span key="solar-flare" className="text-orange-400 font-semibold mx-8">
-                        💥 SOLAR FLARE: Class {spaceWeather.solarFlare}
+                        💥 SOLAR FLARE: Class {spaceWeather.solarFlare}{estSuffix}
                     </span>
                 );
             }
         }
 
         // Add a general system status if no major events
-        if (items.length <= 2) { // just moon and iss
-           items.push(
-               <span key="status" className="text-green-400 mx-8">
-                   🟢 SYSTEM NOMINAL. NO MAJOR SEISMIC OR VOLCANIC EVENTS DETECTED IN THE LAST 24 HOURS.
-               </span>
-           );
+        if (items.length <= 2) {
+            items.push(
+                <span key="status" className="text-green-400 mx-8">
+                    🟢 SYSTEM NOMINAL. NO MAJOR SEISMIC OR VOLCANIC EVENTS DETECTED IN THE LAST 24 HOURS.
+                </span>
+            );
         }
 
-        // Duplicate the items a few times to ensure seamless infinite scrolling
-        // even on very wide ultra-wide monitors when there are few events.
         const duplicatedItems = [];
         for (let i = 0; i < 4; i++) {
             duplicatedItems.push(

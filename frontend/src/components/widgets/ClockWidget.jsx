@@ -1,20 +1,23 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { calculateStardate } from '../../utils/stardate';
+import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
 
-const TimezoneClock = ({ tz, label, tvMode }) => {
-    const [time, setTime] = useState(new Date());
+const TimezoneClock = ({ tz, label, tvMode, now }) => {
+    const formatter = useMemo(
+        () =>
+            new Intl.DateTimeFormat('en-US', {
+                timeZone: tz,
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true
+            }),
+        [tz]
+    );
 
-    useEffect(() => {
-        const timer = setInterval(() => setTime(new Date()), 1000);
-        return () => clearInterval(timer);
-    }, []);
-
-    const d = new Date(time.toLocaleString('en-US', { timeZone: tz }));
-    const hours = d.getHours();
-    const minutes = d.getMinutes().toString().padStart(2, '0');
-    const seconds = d.getSeconds().toString().padStart(2, '0');
-    const displayHour = (hours % 12 || 12).toString().padStart(2, '0');
-    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const parts = formatter.formatToParts(now);
+    const displayHour = parts.find((p) => p.type === 'hour')?.value || '12';
+    const minutes = parts.find((p) => p.type === 'minute')?.value || '00';
+    const ampm = (parts.find((p) => p.type === 'dayPeriod')?.value || '').toUpperCase();
 
     return (
         <div className={`flex flex-col items-center justify-center p-2 transition-all ${tvMode ? 'min-w-[140px] p-3' : 'min-w-[100px]'}`}>
@@ -27,21 +30,22 @@ const TimezoneClock = ({ tz, label, tvMode }) => {
     );
 };
 
-import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
-
-export const ClockWidget = ({ settings, tvMode }) => {
-    const [stardate, setStardate] = useState(calculateStardate());
+export const ClockWidget = ({ settings, tvMode, now: externalNow }) => {
+    const [fallbackNow, setFallbackNow] = useState(() => new Date());
 
     useEffect(() => {
-        const timer = setInterval(() => setStardate(calculateStardate()), 10000);
+        if (externalNow) return;
+        const timer = setInterval(() => setFallbackNow(new Date()), 1000);
         return () => clearInterval(timer);
-    }, []);
+    }, [externalNow]);
 
-    // Default to showing everything if settings aren't provided yet
+    const now = externalNow || fallbackNow;
+    const stardate = calculateStardate(now);
+
     const showStardate = settings?.showStardate ?? true;
-    const activeTimezones = settings?.activeTimezones ?? AVAILABLE_TIMEZONES.map(t => t.tz);
+    const activeTimezones = settings?.activeTimezones ?? AVAILABLE_TIMEZONES.map((t) => t.tz);
 
-    const visibleTimezones = AVAILABLE_TIMEZONES.filter(tz => activeTimezones.includes(tz.tz));
+    const visibleTimezones = AVAILABLE_TIMEZONES.filter((tz) => activeTimezones.includes(tz.tz));
 
     if (!showStardate && visibleTimezones.length === 0) return null;
 
@@ -63,7 +67,7 @@ export const ClockWidget = ({ settings, tvMode }) => {
                 <div className="flex flex-wrap justify-center gap-2 w-full max-w-4xl mx-auto">
                     {visibleTimezones.map((tz) => (
                         <div key={tz.tz} className={`bg-gray-900/40 backdrop-blur-md border border-white/5 rounded-xl hover:bg-gray-900/60 transition-all duration-300 ${tvMode ? 'p-3' : 'p-2'}`}>
-                            <TimezoneClock tz={tz.tz} label={tz.label} tvMode={tvMode} />
+                            <TimezoneClock tz={tz.tz} label={tz.label} tvMode={tvMode} now={now} />
                         </div>
                     ))}
                 </div>

@@ -1,48 +1,57 @@
 import { useState, useEffect } from 'react';
 
-export function useWeather() {
+export function useWeather(enabled = true) {
     const [weatherData, setWeatherData] = useState({
         radarPath: null,
-        loading: true,
+        host: 'https://tilecache.rainviewer.com',
+        infraredPath: null,
+        pastFrames: [],
+        nowcastFrames: [],
+        loading: false,
         error: null
     });
 
     useEffect(() => {
+        if (!enabled) return;
+
+        const controller = new AbortController();
+
         const fetchWeatherConfig = async () => {
             try {
-                // Fetch available maps from RainViewer
-                const response = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+                setWeatherData((prev) => ({ ...prev, loading: true }));
+                const response = await fetch('/api/weather/radar', { signal: controller.signal });
                 if (!response.ok) throw new Error('Failed to fetch weather config');
 
-                const data = await await response.json();
-
-                // data.radar.past is array of { time: unix_timestamp, path: string }
-                // We want the latest available frame from the past (most recent observation)
-                const latestRadar = data.radar.past && data.radar.past.length > 0
-                    ? data.radar.past[data.radar.past.length - 1].path
-                    : null;
+                const data = await response.json();
 
                 setWeatherData({
-                    radarPath: latestRadar,
+                    radarPath: data.radarPath ?? null,
+                    host: data.host || 'https://tilecache.rainviewer.com',
+                    infraredPath: data.infraredPath ?? null,
+                    pastFrames: data.pastFrames || [],
+                    nowcastFrames: data.nowcastFrames || [],
                     loading: false,
                     error: null
                 });
             } catch (err) {
-                console.error("Error fetching weather data:", err);
-                setWeatherData({
+                if (err.name === 'AbortError') return;
+                console.error('Error fetching weather data:', err);
+                setWeatherData((prev) => ({
+                    ...prev,
                     radarPath: null,
                     loading: false,
                     error: err
-                });
+                }));
             }
         };
 
         fetchWeatherConfig();
-
-        // Refresh every 10 minutes
-        const interval = setInterval(fetchWeatherConfig, 600000);
-        return () => clearInterval(interval);
-    }, []);
+        const interval = setInterval(fetchWeatherConfig, 300000);
+        return () => {
+            controller.abort();
+            clearInterval(interval);
+        };
+    }, [enabled]);
 
     return weatherData;
 }

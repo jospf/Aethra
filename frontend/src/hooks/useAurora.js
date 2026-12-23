@@ -1,53 +1,42 @@
 import { useState, useEffect } from 'react';
 
-export function useAurora() {
+export function useAurora(enabled = true) {
     const [auroraData, setAuroraData] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
     useEffect(() => {
+        if (!enabled) return;
+
+        const controller = new AbortController();
+
         const fetchAuroraData = async () => {
             try {
-                const response = await fetch('https://services.swpc.noaa.gov/json/ovation_aurora_latest.json');
+                setLoading(true);
+                const response = await fetch('/api/aurora', { signal: controller.signal });
                 if (!response.ok) throw new Error('Failed to fetch aurora data');
 
-                const data = await response.json();
-
-                // data.coordinates is array of [lon, lat, intensity]
-                // Filter for meaningful intensity to reduce point count (e.g. > 0)
-                const features = data.coordinates
-                    .filter(point => point[2] > 0)
-                    .map(point => ({
-                        type: 'Feature',
-                        geometry: {
-                            type: 'Point',
-                            coordinates: [point[0], point[1]]
-                        },
-                        properties: {
-                            intensity: point[2]
-                        }
-                    }));
-
-                const geoJson = {
-                    type: 'FeatureCollection',
-                    features: features
-                };
-
+                const geoJson = await response.json();
                 setAuroraData(geoJson);
-                setLoading(false);
+                setError(null);
             } catch (err) {
-                console.error("Error fetching aurora data:", err);
+                if (err.name === 'AbortError') return;
+                console.error('Error fetching aurora data:', err);
                 setError(err);
-                setLoading(false);
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
             }
         };
 
         fetchAuroraData();
-
-        // Refresh every 15 minutes
-        const interval = setInterval(fetchAuroraData, 900000);
-        return () => clearInterval(interval);
-    }, []);
+        const interval = setInterval(fetchAuroraData, 600000);
+        return () => {
+            controller.abort();
+            clearInterval(interval);
+        };
+    }, [enabled]);
 
     return { auroraData, loading, error };
 }

@@ -1,32 +1,43 @@
 import { useState, useEffect } from 'react';
 
-export function useMoon() {
+export function useMoon(enabled = true) {
     const [moonData, setMoonData] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
 
-    const fetchMoonData = async () => {
-        try {
-            const response = await fetch(`/api/moon?t=${Date.now()}`);
-            if (!response.ok) {
-                throw new Error('Failed to fetch moon data');
-            }
-            const data = await response.json();
-            setMoonData(data);
-            setLoading(false);
-        } catch (err) {
-            console.error(err);
-            setError(err);
-            setLoading(false);
-        }
-    };
-
     useEffect(() => {
+        if (!enabled) return;
+
+        const controller = new AbortController();
+
+        const fetchMoonData = async () => {
+            try {
+                setLoading(true);
+                const response = await fetch('/api/moon', { signal: controller.signal });
+                if (!response.ok) {
+                    throw new Error('Failed to fetch moon data');
+                }
+                const data = await response.json();
+                setMoonData(data);
+                setError(null);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                console.error(err);
+                setError(err);
+            } finally {
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+            }
+        };
+
         fetchMoonData();
-        // Poll every 10 minutes
         const interval = setInterval(fetchMoonData, 600000);
-        return () => clearInterval(interval);
-    }, []);
+        return () => {
+            controller.abort();
+            clearInterval(interval);
+        };
+    }, [enabled]);
 
     return { moonData, loading, error };
 }

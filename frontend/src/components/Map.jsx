@@ -72,10 +72,10 @@ export default function Map({
     tvMode = false
 }) {
     const { nightPolygon, dayPolygon } = useTerminator();
-    const { radarPath } = useWeather();
-    const { auroraData } = useAurora();
-    // const { flightData } = useFlights(); // Temporarily disabled - OpenSky rate limiting
-    const { shipData } = useShips();
+    const { radarPath, host: radarHost } = useWeather(weatherLayers.precipitation);
+    const { auroraData } = useAurora(weatherLayers.aurora);
+    // const { flightData } = useFlights(weatherLayers.flights); // Temporarily disabled - OpenSky rate limiting
+    const { shipData } = useShips(weatherLayers.ships);
     // const { data: gpsData } = useSatellites('gps'); // Temporarily disabled - network issues
     // const { data: iridiumData } = useSatellites('iridium'); // Temporarily disabled - network issues
 
@@ -1077,7 +1077,7 @@ export default function Map({
     // Update RainViewer Data
     useEffect(() => {
         if (radarPath && isBottomMapLoaded && isTopMapLoaded) {
-            const tileUrl = `https://tilecache.rainviewer.com${radarPath}/512/{z}/{x}/{y}/2/1_1.png`;
+            const tileUrl = `${radarHost || 'https://tilecache.rainviewer.com'}${radarPath}/512/{z}/{x}/{y}/2/1_1.png`;
 
             const updateRainviewer = (map) => {
                 if (map.getSource('rainviewer')) {
@@ -1103,7 +1103,7 @@ export default function Map({
             if (mapBottom.current) updateRainviewer(mapBottom.current);
             if (mapTop.current) updateRainviewer(mapTop.current);
         }
-    }, [radarPath, weatherLayers.precipitation, isBottomMapLoaded, isTopMapLoaded]);
+    }, [radarPath, radarHost, weatherLayers.precipitation, isBottomMapLoaded, isTopMapLoaded]);
 
     // Update ISS Data
     useEffect(() => {
@@ -1136,12 +1136,18 @@ export default function Map({
         }
     }, [auroraData, isBottomMapLoaded, isTopMapLoaded]);
 
-    // Update Earthquake Data
+    // Update Earthquake Data & refresh dynamic 24-hour pulse filter
     useEffect(() => {
         if (earthquakeData) {
             setSourceData('earthquakes', earthquakeData);
         }
-    }, [earthquakeData, isBottomMapLoaded, isTopMapLoaded]);
+        const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+        [mapBottom.current, mapTop.current].forEach((m) => {
+            if (m && m.isStyleLoaded() && m.getLayer('earthquakes-pulse')) {
+                m.setFilter('earthquakes-pulse', ['>=', ['get', 'time'], cutoff]);
+            }
+        });
+    }, [earthquakeData, weatherLayers.earthquakes, isBottomMapLoaded, isTopMapLoaded]);
 
     // Earthquake pulse animation
     useEffect(() => {
@@ -1259,8 +1265,7 @@ export default function Map({
             const maxN = Math.floor(east / 15);
             
             const clocks = [];
-            const now = new Date();
-            const utcTime = now.getTime() + (now.getTimezoneOffset() * 60000);
+            const nowMs = Date.now();
 
             for (let n = minN; n <= maxN; n++) {
                 const lng = 15 * n;
@@ -1271,9 +1276,9 @@ export default function Map({
                     let offsetHours = n;
                     offsetHours = ((offsetHours + 12) % 24 + 24) % 24 - 12;
                     
-                    // Format time (hours only)
-                    const tzTime = new Date(utcTime + (offsetHours * 3600000));
-                    const hrs = String(tzTime.getHours()).padStart(2, '0');
+                    // Format time using pure UTC arithmetic (immune to browser DST quirks)
+                    const tzTime = new Date(nowMs + (offsetHours * 3600000));
+                    const hrs = String(tzTime.getUTCHours()).padStart(2, '0');
                     
                     const { letter } = getMilitaryTzInfo(offsetHours);
                     

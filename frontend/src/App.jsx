@@ -1,26 +1,27 @@
-import React, { useState, useEffect } from 'react'
-import Map from './components/Map'
-import { ClockWidget } from './components/widgets/ClockWidget'
+import React, { useState, useEffect } from 'react';
+import Map from './components/Map';
+import { ClockWidget } from './components/widgets/ClockWidget';
 import { useMoon } from './hooks/useMoon';
 import { useISS } from './hooks/useISS';
 import { useEarthquakes } from './hooks/useEarthquakes';
 import { useVolcanoes } from './hooks/useVolcanoes';
+import { useSystemStatus } from './hooks/useSystemStatus';
 import Sidebar from './components/ui/Sidebar';
 import Ticker from './components/ui/Ticker';
 
-const getLocalTimeData = () => {
-    const now = new Date();
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const getLocalTimeData = (now) => {
     const hrs = String(now.getHours()).padStart(2, '0');
     const mins = String(now.getMinutes()).padStart(2, '0');
     const secs = String(now.getSeconds()).padStart(2, '0');
-    
+
     const tzName = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const month = months[now.getMonth()];
+
+    const month = MONTHS[now.getMonth()];
     const day = String(now.getDate()).padStart(2, '0');
     const year = now.getFullYear();
-    
+
     const utcHrs = String(now.getUTCHours()).padStart(2, '0');
     const utcMins = String(now.getUTCMinutes()).padStart(2, '0');
     const utcSecs = String(now.getUTCSeconds()).padStart(2, '0');
@@ -31,6 +32,24 @@ const getLocalTimeData = () => {
         localDate: `${month} ${day} ${year}`,
         utcTime: `${utcHrs}:${utcMins}:${utcSecs}`
     };
+};
+
+const STATUS_DISPLAY = {
+    online: {
+        dotClass: 'bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]',
+        textClass: 'text-cyan-400/80',
+        label: 'System Online'
+    },
+    degraded: {
+        dotClass: 'bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.6)]',
+        textClass: 'text-amber-300/90',
+        label: 'Telemetry Degraded'
+    },
+    offline: {
+        dotClass: 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]',
+        textClass: 'text-red-400/90',
+        label: 'Backend Offline'
+    }
 };
 
 function App() {
@@ -69,15 +88,15 @@ function App() {
             setTvMode(storedTvMode === 'true');
         } else {
             const ua = navigator.userAgent.toLowerCase();
-            const isTv = ua.includes('smarttv') || 
-                         ua.includes('googletv') || 
-                         ua.includes('appletv') || 
-                         ua.includes('firetv') || 
-                         ua.includes('firestick') || 
-                         ua.includes('silk/') || 
-                         ua.includes('xbox') || 
-                         ua.includes('playstation') || 
-                         ua.includes('dlna');
+            const isTv = ua.includes('smarttv') ||
+                ua.includes('googletv') ||
+                ua.includes('appletv') ||
+                ua.includes('firetv') ||
+                ua.includes('firestick') ||
+                ua.includes('silk/') ||
+                ua.includes('xbox') ||
+                ua.includes('playstation') ||
+                ua.includes('dlna');
             if (isTv) {
                 setTvMode(true);
             }
@@ -85,32 +104,37 @@ function App() {
     }, []);
 
     const toggleTvMode = () => {
-        setTvMode(prev => {
+        setTvMode((prev) => {
             const next = !prev;
             localStorage.setItem('tvMode', String(next));
             return next;
         });
     };
 
-    const [timeData, setTimeData] = useState(() => getLocalTimeData());
+    // Single shared 1 Hz clock tick across footer and ClockWidget
+    const [now, setNow] = useState(() => new Date());
 
     useEffect(() => {
         const interval = setInterval(() => {
-            setTimeData(getLocalTimeData());
+            setNow(new Date());
         }, 1000);
         return () => clearInterval(interval);
     }, []);
 
-    const { moonData } = useMoon();
-    const { issData, issTrack } = useISS();
-    const { earthquakeData } = useEarthquakes();
-    const { volcanoData } = useVolcanoes();
+    const timeData = getLocalTimeData(now);
+
+    const systemStatus = useSystemStatus();
+    const statusUi = STATUS_DISPLAY[systemStatus.status] || STATUS_DISPLAY.online;
+
+    const { moonData } = useMoon(layers.moon || showTicker);
+    const { issData, issTrack } = useISS(layers.iss || layers.issTrack || showTicker);
+    const { earthquakeData } = useEarthquakes(weatherLayers.earthquakes || showTicker);
+    const { volcanoData } = useVolcanoes(weatherLayers.volcanoes || showTicker);
 
     // Auto-sync layers when Day/Night Mode is toggled
     useEffect(() => {
         if (dayNightMode) {
-            // Enable required layers for day/night effect
-            setLayers(prev => ({
+            setLayers((prev) => ({
                 ...prev,
                 night: true,
                 cityLights: true
@@ -119,14 +143,14 @@ function App() {
     }, [dayNightMode]);
 
     const toggleLayer = (layer) => {
-        setLayers(prev => ({
+        setLayers((prev) => ({
             ...prev,
             [layer]: !prev[layer]
         }));
     };
 
     const toggleWeatherLayer = (layer) => {
-        setWeatherLayers(prev => ({
+        setWeatherLayers((prev) => ({
             ...prev,
             [layer]: !prev[layer]
         }));
@@ -138,17 +162,17 @@ function App() {
     });
 
     const toggleClockSetting = (setting) => {
-        setClockSettings(prev => ({
+        setClockSettings((prev) => ({
             ...prev,
             [setting]: !prev[setting]
         }));
     };
 
     const toggleTimezone = (tz) => {
-        setClockSettings(prev => {
+        setClockSettings((prev) => {
             const active = prev.activeTimezones;
             if (active.includes(tz)) {
-                return { ...prev, activeTimezones: active.filter(t => t !== tz) };
+                return { ...prev, activeTimezones: active.filter((t) => t !== tz) };
             } else {
                 return { ...prev, activeTimezones: [...active, tz] };
             }
@@ -216,9 +240,9 @@ function App() {
                         </h1>
                     </div>
                     <div className="flex items-center gap-2 px-2">
-                        <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
-                        <span className="text-[10px] font-medium tracking-[0.2em] text-cyan-400/80 uppercase">
-                            System Online
+                        <div className={`w-2 h-2 rounded-full ${statusUi.dotClass}`} />
+                        <span className={`text-[10px] font-medium tracking-[0.2em] uppercase ${statusUi.textClass}`}>
+                            {statusUi.label}
                         </span>
                     </div>
 
@@ -255,7 +279,7 @@ function App() {
                 {/* Clock Widgets */}
                 {!showTimezones && (
                     <div className="absolute left-1/2 -translate-x-1/2 pointer-events-auto">
-                        <ClockWidget settings={clockSettings} tvMode={tvMode} />
+                        <ClockWidget settings={clockSettings} tvMode={tvMode} now={now} />
                     </div>
                 )}
             </header>
@@ -286,11 +310,11 @@ function App() {
                     volcanoData={volcanoData}
                     moonData={moonData}
                     issData={issData}
+                    enabled={showTicker}
                 />
             )}
         </div>
     );
 }
 
-export default App
-
+export default App;

@@ -1,17 +1,29 @@
 services:
   backend:
     build: ./backend
-    network_mode: "host"
+    ports:
+      - "8000:8000"
     volumes:
       - ./backend:/app
+      - backend_cache:/app/.cache
     environment:
       - PYTHONUNBUFFERED=1
+      - AETHRA_CACHE_DIR=/app/.cache
+    env_file:
+      - path: .env
+        required: false
 
   frontend:
     build: ./frontend
-    network_mode: "host"
+    ports:
+      - "3000:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
+    environment:
+      - VITE_API_PROXY_TARGET=http://backend:8000
     depends_on:
       - backend
+
+volumes:
+  backend_cache:
