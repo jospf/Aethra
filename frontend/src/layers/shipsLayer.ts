@@ -14,9 +14,17 @@ export const shipsLayer: MapLayerController = {
                 type: 'symbol',
                 source: 'ships',
                 layout: {
-                    'icon-image': 'ship-icon',
-                    'icon-size': 0.7,
-                    'icon-rotate': ['get', 'heading'],
+                    'icon-image': [
+                        'match',
+                        ['get', 'category'],
+                        'cargo', 'ship-cargo',
+                        'tanker', 'ship-tanker',
+                        'passenger', 'ship-passenger',
+                        'special', 'ship-special',
+                        'ship-other'
+                    ],
+                    'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.7, 6, 1.0, 10, 1.25],
+                    'icon-rotate': ['coalesce', ['get', 'heading'], 0],
                     'icon-allow-overlap': true,
                     'icon-rotation-alignment': 'map',
                     visibility: 'none'

@@ -60,6 +60,16 @@ describe('useDashboardStore', () => {
         expect(useDashboardStore.getState().clockSettings.activeTimezones).not.toContain('UTC');
     });
 
+    it('toggles flights and ships layers independently', () => {
+        expect(useDashboardStore.getState().layers.flights).toBe(false);
+        expect(useDashboardStore.getState().layers.ships).toBe(false);
+
+        useDashboardStore.getState().toggleLayer('flights');
+        useDashboardStore.getState().toggleLayer('ships');
+        expect(useDashboardStore.getState().layers.flights).toBe(true);
+        expect(useDashboardStore.getState().layers.ships).toBe(true);
+    });
+
     it('applies zero-touch URL query overrides', () => {
         useDashboardStore
             .getState()

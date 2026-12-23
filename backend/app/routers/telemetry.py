@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from app.config import DATA_DIR
 from app.schemas import GeoJSONFeatureCollection, SpaceWeatherResponse, WeatherRadarResponse
-from app.services import earth_feeds
+from app.services import earth_feeds, flights, maritime
 
 router = APIRouter(prefix="/api", tags=["telemetry"])
 
@@ -78,18 +78,22 @@ async def get_flights(
     if None not in (lamin, lomin, lamax, lomax):
         bbox = (lamin, lomin, lamax, lomax)
     try:
-        return await earth_feeds.get_flights(
+        return await flights.get_flights(
             request.app.state.http,
             request.app.state.cache,
             bbox=bbox,
         )
     except Exception:
-        return {"type": "FeatureCollection", "features": []}
+        return {"type": "FeatureCollection", "features": [], "metadata": {}}
 
 
 @router.get("/ships", response_model=GeoJSONFeatureCollection)
-def get_ships(request: Request) -> dict[str, Any]:
-    return request.app.state.ais.get_geojson()
+async def get_ships(request: Request) -> dict[str, Any]:
+    return await maritime.get_combined_ships(
+        request.app.state.http,
+        request.app.state.cache,
+        request.app.state.ais,
+    )
 
 
 @router.get("/stream")

@@ -1,16 +1,19 @@
 import type { FeatureCollection } from 'geojson';
 import { useEffect, useState } from 'react';
+import type { FlightTrafficMetadata } from '../types/telemetry';
 
-function isAbortError(err: unknown): boolean {
-    return err instanceof DOMException && err.name === 'AbortError';
+interface FlightsApiResponse extends FeatureCollection {
+    metadata?: FlightTrafficMetadata;
 }
 
 export function useFlights(enabled = true): {
     flightData: FeatureCollection | null;
+    flightMeta: FlightTrafficMetadata | null;
     loading: boolean;
     error: Error | null;
 } {
     const [flightData, setFlightData] = useState<FeatureCollection | null>(null);
+    const [flightMeta, setFlightMeta] = useState<FlightTrafficMetadata | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<Error | null>(null);
 
@@ -26,11 +29,12 @@ export function useFlights(enabled = true): {
                 if (!response.ok) {
                     throw new Error('Failed to fetch flight data');
                 }
-                const data = (await response.json()) as FeatureCollection;
+                const data = (await response.json()) as FlightsApiResponse;
                 setFlightData(data);
+                setFlightMeta(data.metadata ?? null);
                 setError(null);
             } catch (err) {
-                if (isAbortError(err)) return;
+                if (err instanceof DOMException && err.name === 'AbortError') return;
                 console.error('Flight data error:', err);
                 setError(err instanceof Error ? err : new Error(String(err)));
             } finally {
@@ -48,5 +52,5 @@ export function useFlights(enabled = true): {
         };
     }, [enabled]);
 
-    return { flightData, loading, error };
+    return { flightData, flightMeta, loading, error };
 }

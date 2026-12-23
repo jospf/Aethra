@@ -74,63 +74,75 @@ export function setupVolcanoIcons(map: MapLibreMap): void {
 }
 
 export function setupFlightIcons(map: MapLibreMap): void {
-    if (!isMapAlive(map) || map.hasImage('plane-icon')) return;
-    const size = 24;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const createPlaneIcon = (fillColor: string, iconName: string) => {
+        if (!isMapAlive(map) || map.hasImage(iconName)) return;
+        const size = 24;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
-    ctx.fillStyle = '#38bdf8';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
+        ctx.fillStyle = fillColor;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.25;
 
-    ctx.beginPath();
-    ctx.moveTo(12, 2);
-    ctx.lineTo(16, 10);
-    ctx.lineTo(22, 14);
-    ctx.lineTo(12, 12);
-    ctx.lineTo(2, 14);
-    ctx.lineTo(8, 10);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(12, 2);
+        ctx.lineTo(14.5, 9);
+        ctx.lineTo(22, 13.5);
+        ctx.lineTo(14.5, 13.5);
+        ctx.lineTo(14, 19);
+        ctx.lineTo(17, 21.5);
+        ctx.lineTo(12, 20);
+        ctx.lineTo(7, 21.5);
+        ctx.lineTo(10, 19);
+        ctx.lineTo(9.5, 13.5);
+        ctx.lineTo(2, 13.5);
+        ctx.lineTo(9.5, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(12, 12);
-    ctx.lineTo(15, 20);
-    ctx.lineTo(9, 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+        map.addImage(iconName, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    };
 
-    map.addImage('plane-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    createPlaneIcon('#34d399', 'plane-low');
+    createPlaneIcon('#38bdf8', 'plane-mid');
+    createPlaneIcon('#c084fc', 'plane-high');
 }
 
 export function setupShipIcons(map: MapLibreMap): void {
-    if (!isMapAlive(map) || map.hasImage('ship-icon')) return;
-    const size = 20;
-    const canvas = document.createElement('canvas');
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    const createShipIcon = (fillColor: string, iconName: string) => {
+        if (!isMapAlive(map) || map.hasImage(iconName)) return;
+        const size = 20;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
 
-    ctx.fillStyle = '#06b6d4';
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
+        ctx.fillStyle = fillColor;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.1;
 
-    ctx.beginPath();
-    ctx.moveTo(10, 2);
-    ctx.lineTo(16, 18);
-    ctx.lineTo(10, 16);
-    ctx.lineTo(4, 18);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(10, 2);
+        ctx.lineTo(16, 18);
+        ctx.lineTo(10, 15.5);
+        ctx.lineTo(4, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
-    map.addImage('ship-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+        map.addImage(iconName, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+    };
+
+    createShipIcon('#22c55e', 'ship-cargo');
+    createShipIcon('#f87171', 'ship-tanker');
+    createShipIcon('#38bdf8', 'ship-passenger');
+    createShipIcon('#fbbf24', 'ship-special');
+    createShipIcon('#06b6d4', 'ship-other');
 }
 
 export function setupTiangongIcon(map: MapLibreMap): void {

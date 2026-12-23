@@ -84,6 +84,19 @@ def _mock_transport(request: httpx.Request) -> httpx.Response:
                 },
             },
         )
+    if "meri.digitraffic.fi/api/ais/v1/vessels" in url:
+        return httpx.Response(200, json=[])
+    if "meri.digitraffic.fi/api/ais/v1/locations" in url:
+        return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+    if "opensky-network.org" in url:
+        return httpx.Response(
+            200,
+            json={
+                "states": [
+                    ["abc001", "UAL123 ", "US", 0, 0, -73.9, 40.7, 10000, False, 250.0, 90.0, 0.0]
+                ]
+            },
+        )
     return httpx.Response(404, json={"detail": f"Unhandled mock URL: {url}"})
 
 
@@ -198,4 +211,11 @@ def test_earth_feeds_endpoints(client: TestClient) -> None:
 
     ships = client.get("/api/ships")
     assert ships.status_code == 200
-    assert ships.json() == {"type": "FeatureCollection", "features": []}
+    assert ships.json()["type"] == "FeatureCollection"
+    assert "metadata" in ships.json()
+
+    flights_res = client.get("/api/flights")
+    assert flights_res.status_code == 200
+    assert flights_res.json()["type"] == "FeatureCollection"
+    assert len(flights_res.json()["features"]) == 1
+    assert flights_res.json()["metadata"]["source"] == "opensky"

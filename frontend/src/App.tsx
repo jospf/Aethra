@@ -4,8 +4,10 @@ import Sidebar from './components/ui/Sidebar';
 import Ticker from './components/ui/Ticker';
 import { ClockWidget } from './components/widgets/ClockWidget';
 import { useEarthquakes } from './hooks/useEarthquakes';
+import { useFlights } from './hooks/useFlights';
 import { useMoon } from './hooks/useMoon';
 import { useOrbitalWorker } from './hooks/useOrbitalWorker';
+import { useShips } from './hooks/useShips';
 import { useSystemStatus } from './hooks/useSystemStatus';
 import { useVolcanoes } from './hooks/useVolcanoes';
 import { useDashboardStore } from './store/useDashboardStore';
@@ -104,6 +106,8 @@ function App() {
     const { moonData } = useMoon(layers.moon || showTicker);
     const { earthquakeData } = useEarthquakes(layers.earthquakes || showTicker);
     const { volcanoData } = useVolcanoes(layers.volcanoes || showTicker);
+    const { flightData, flightMeta } = useFlights(layers.flights);
+    const { shipData, shipMeta } = useShips(layers.ships);
 
     return (
         <div className="relative w-screen h-screen overflow-hidden selection:bg-cyan-500/30">
@@ -116,10 +120,18 @@ function App() {
                     constellations={constellations}
                     earthquakeData={earthquakeData}
                     volcanoData={volcanoData}
+                    flightData={flightData}
+                    shipData={shipData}
                 />
             </div>
 
-            <Sidebar moonData={moonData} issData={issData} tiangongData={tiangongData} />
+            <Sidebar
+                moonData={moonData}
+                issData={issData}
+                tiangongData={tiangongData}
+                flightMeta={flightMeta}
+                shipMeta={shipMeta}
+            />
 
             <header className="absolute top-0 left-0 w-full z-10 p-5 flex justify-between items-start pointer-events-none">
                 <div className="flex flex-col gap-1 pointer-events-auto">
@@ -181,6 +193,54 @@ function App() {
                                     <span className="text-[0.65rem] text-gray-300">
                                         Monitored (Low)
                                     </span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {layers.flights && (
+                        <div className="mt-2 bg-slate-900/80 backdrop-blur-md px-3 py-2 rounded-lg border border-white/10 shadow-2xl">
+                            <div className="text-[0.6rem] font-semibold tracking-widest text-sky-400/80 uppercase mb-1.5">
+                                Air Traffic Altitude
+                            </div>
+                            <div className="flex flex-col gap-1 text-[0.65rem] text-gray-300">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
+                                    <span>High (&gt; 30,000 ft)</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                                    <span>Mid (10k–30k ft)</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                                    <span>Low (&lt; 10,000 ft)</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {layers.ships && (
+                        <div className="mt-2 bg-slate-900/80 backdrop-blur-md px-3 py-2 rounded-lg border border-white/10 shadow-2xl">
+                            <div className="text-[0.6rem] font-semibold tracking-widest text-cyan-400/80 uppercase mb-1.5">
+                                Maritime Vessels
+                            </div>
+                            <div className="flex flex-col gap-1 text-[0.65rem] text-gray-300">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                                    <span>Cargo / Container</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-red-400" />
+                                    <span>Tanker</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                                    <span>Passenger / Ferry</span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                                    <span>Fishing / Service</span>
                                 </div>
                             </div>
                         </div>

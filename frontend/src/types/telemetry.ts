@@ -178,3 +178,57 @@ export interface TimezoneOption {
     tz: string;
     label: string;
 }
+
+export type FlightAltitudeBand = 'low' | 'mid' | 'high';
+
+export interface FlightProperties {
+    icao24: string;
+    callsign: string;
+    country: string | null;
+    altitude: number | null;
+    altitude_ft: number | null;
+    altitude_band: FlightAltitudeBand;
+    velocity: number | null;
+    speed_kts: number | null;
+    heading: number;
+    vertical_rate: number | null;
+    aircraft_type: string | null;
+    registration: string | null;
+    source: string;
+}
+
+export interface FlightTrafficMetadata {
+    source: string;
+    count: number;
+    total_airborne: number;
+    authenticated: boolean;
+    updated_at: string;
+}
+
+export type ShipCategory = 'cargo' | 'tanker' | 'passenger' | 'special' | 'other';
+
+export interface ShipProperties {
+    mmsi: number;
+    name: string;
+    callsign: string | null;
+    type: number;
+    category: ShipCategory;
+    type_label: string;
+    speed: number;
+    course: number;
+    heading: number;
+    destination: string;
+    source: string;
+}
+
+export interface ShipTrafficMetadata {
+    source: string;
+    count: number;
+    aisstream_enabled: boolean;
+    aisstream_connected: boolean;
+    updated_at: string;
+}
+
+export type SelectedTrafficEntity =
+    | { kind: 'flight'; coordinates: [number, number]; properties: FlightProperties }
+    | { kind: 'ship'; coordinates: [number, number]; properties: ShipProperties };

@@ -14,9 +14,15 @@ export const flightsLayer: MapLayerController = {
                 type: 'symbol',
                 source: 'flights',
                 layout: {
-                    'icon-image': 'plane-icon',
-                    'icon-size': 0.8,
-                    'icon-rotate': ['get', 'heading'],
+                    'icon-image': [
+                        'match',
+                        ['get', 'altitude_band'],
+                        'high', 'plane-high',
+                        'mid', 'plane-mid',
+                        'plane-low'
+                    ],
+                    'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.72, 6, 1.05, 10, 1.25],
+                    'icon-rotate': ['coalesce', ['get', 'heading'], 0],
                     'icon-allow-overlap': true,
                     'icon-rotation-alignment': 'map',
                     visibility: 'none'

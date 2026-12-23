@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useDashboardStore } from '../../store/useDashboardStore';
 import type {
+    FlightTrafficMetadata,
     MapProjectionId,
     MapStyleId,
     MoonTelemetry,
-    OrbitalPosition
+    OrbitalPosition,
+    ShipTrafficMetadata
 } from '../../types/telemetry';
 import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
 
@@ -91,6 +93,8 @@ interface SidebarProps {
     moonData: MoonTelemetry | null;
     issData: OrbitalPosition | null;
     tiangongData: OrbitalPosition | null;
+    flightMeta: FlightTrafficMetadata | null;
+    shipMeta: ShipTrafficMetadata | null;
 }
 
 const STYLE_OPTIONS: ReadonlyArray<{ id: MapStyleId; label: string }> = [
@@ -105,7 +109,13 @@ const PROJECTION_OPTIONS: ReadonlyArray<{ id: MapProjectionId; label: string }> 
     { id: 'globe', label: '3D GLOBE' }
 ];
 
-export default function Sidebar({ moonData, issData, tiangongData }: SidebarProps) {
+export default function Sidebar({
+    moonData,
+    issData,
+    tiangongData,
+    flightMeta,
+    shipMeta
+}: SidebarProps) {
     const [isOpen, setIsOpen] = useState(false);
 
     const mapStyle = useDashboardStore((s) => s.mapStyle);
@@ -410,11 +420,39 @@ export default function Sidebar({ moonData, issData, tiangongData }: SidebarProp
                         </h2>
                         <div className="space-y-3">
                             <ToggleRow
-                                label="Maritime Traffic"
-                                checked={layers.ships}
-                                onToggle={() => toggleLayer('ships')}
-                                activeColor="bg-cyan-500"
+                                label="Flight Traffic"
+                                subtitle={
+                                    layers.flights && flightMeta
+                                        ? `${flightMeta.count.toLocaleString()} airborne • ${flightMeta.source}`
+                                        : 'Live global aircraft'
+                                }
+                                checked={layers.flights}
+                                onToggle={() => toggleLayer('flights')}
+                                activeColor="bg-sky-500"
                             />
+                            <div className="space-y-1.5">
+                                <ToggleRow
+                                    label="Maritime Traffic"
+                                    subtitle={
+                                        layers.ships && shipMeta
+                                            ? `${shipMeta.count.toLocaleString()} vessels • ${
+                                                  shipMeta.aisstream_enabled
+                                                      ? 'Global AIS'
+                                                      : 'Baltic Open AIS'
+                                              }`
+                                            : 'Live AIS vessel feed'
+                                    }
+                                    checked={layers.ships}
+                                    onToggle={() => toggleLayer('ships')}
+                                    activeColor="bg-cyan-500"
+                                />
+                                {layers.ships && shipMeta && !shipMeta.aisstream_enabled && (
+                                    <LocateButton
+                                        label="Locate Live Fleet"
+                                        onClick={() => locate(59.6, 22.0, 5.2)}
+                                    />
+                                )}
+                            </div>
                             <ToggleRow
                                 label="Submarine Cables"
                                 subtitle="Lazy-loaded GeoJSON"

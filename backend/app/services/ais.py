@@ -141,6 +141,7 @@ class AISStreamManager:
                         "lon": report["Longitude"],
                         "sog": report.get("Sog", 0),
                         "cog": report.get("Cog", 0),
+                        "true_heading": report.get("TrueHeading"),
                         "timestamp": now,
                     }
                 )
@@ -161,30 +162,46 @@ class AISStreamManager:
             # Ignore malformed frames
             return
 
-    def get_geojson(self) -> dict[str, Any]:
+    def get_features_by_mmsi(self) -> dict[int, dict[str, Any]]:
+        from app.services.maritime import classify_ship_type, sanitize_ais_kinematics
+
         self.touch()
         cutoff = time.time() - AIS_STALE_SECONDS
-        features: list[dict[str, Any]] = []
+        features: dict[int, dict[str, Any]] = {}
         for data in list(self._ships.values()):
             if data.get("timestamp", 0) < cutoff:
                 continue
             if "lat" not in data or "lon" not in data:
                 continue
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": [data["lon"], data["lat"]]},
-                    "properties": {
-                        "mmsi": data.get("mmsi"),
-                        "name": data.get("name", "Unknown"),
-                        "type": data.get("ship_type", 0),
-                        "speed": data.get("sog", 0),
-                        "heading": data.get("cog", 0),
-                        "destination": data.get("destination", "Unknown"),
-                    },
-                }
+            mmsi = int(data["mmsi"])
+            ship_type = data.get("ship_type", 0)
+            category, type_label = classify_ship_type(ship_type)
+            clean_sog, clean_cog, clean_heading = sanitize_ais_kinematics(
+                data.get("sog"),
+                data.get("cog"),
+                data.get("true_heading"),
             )
-        return {"type": "FeatureCollection", "features": features}
+            features[mmsi] = {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [data["lon"], data["lat"]]},
+                "properties": {
+                    "mmsi": mmsi,
+                    "name": data.get("name") or f"MMSI {mmsi}",
+                    "callsign": data.get("callsign") or None,
+                    "type": ship_type,
+                    "category": category,
+                    "type_label": type_label,
+                    "speed": clean_sog,
+                    "course": clean_cog,
+                    "heading": clean_heading,
+                    "destination": data.get("destination") or "Unknown",
+                    "source": "aisstream",
+                },
+            }
+        return features
+
+    def get_geojson(self) -> dict[str, Any]:
+        return {"type": "FeatureCollection", "features": list(self.get_features_by_mmsi().values())}
 
     def get_status(self) -> dict[str, Any]:
         return {

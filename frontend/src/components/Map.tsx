@@ -1,10 +1,12 @@
-import type { Feature, FeatureCollection, MultiLineString } from 'geojson';
-import maplibregl, { type Map as MapLibreMap, type StyleSpecification } from 'maplibre-gl';
+import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson';
+import maplibregl, {
+    type Map as MapLibreMap,
+    type MapLayerMouseEvent,
+    type StyleSpecification
+} from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import { useAurora } from '../hooks/useAurora';
-import { useFlights } from '../hooks/useFlights';
-import { useShips } from '../hooks/useShips';
 import { useTerminator } from '../hooks/useTerminator';
 import { useTvNavigation } from '../hooks/useTvNavigation';
 import { useWeather } from '../hooks/useWeather';
@@ -14,14 +16,18 @@ import { registerNightLightsProtocol } from '../layers/nightLightsProtocol';
 import { useDashboardStore } from '../store/useDashboardStore';
 import type {
     ConstellationMap,
+    FlightProperties,
     MapLayerData,
     MapLayerState,
     MapProjectionId,
     MapStyleId,
     MoonTelemetry,
-    OrbitalPosition
+    OrbitalPosition,
+    SelectedTrafficEntity,
+    ShipProperties
 } from '../types/telemetry';
 import MapHudOverlays from './overlays/MapHudOverlays';
+import TrafficDetailCard from './overlays/TrafficDetailCard';
 
 registerNightLightsProtocol();
 
@@ -82,6 +88,8 @@ interface MapProps {
     constellations: ConstellationMap;
     earthquakeData: FeatureCollection | null;
     volcanoData: FeatureCollection | null;
+    flightData: FeatureCollection | null;
+    shipData: FeatureCollection | null;
 }
 
 export default function Map({
@@ -91,7 +99,9 @@ export default function Map({
     tiangongData,
     constellations,
     earthquakeData,
-    volcanoData
+    volcanoData,
+    flightData,
+    shipData
 }: MapProps) {
     const mapStyle = useDashboardStore((s) => s.mapStyle);
     const projection = useDashboardStore((s) => s.projection);
@@ -104,13 +114,12 @@ export default function Map({
     const { twilightCollection, subsolarPoint } = useTerminator();
     const { radarPath, host: radarHost } = useWeather(layers.precipitation);
     const { auroraData } = useAurora(layers.aurora);
-    const { shipData } = useShips(layers.ships);
-    const { flightData } = useFlights(layers.flights);
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
     const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
     const [isMapLoaded, setIsMapLoaded] = useState(false);
+    const [selectedEntity, setSelectedEntity] = useState<SelectedTrafficEntity | null>(null);
 
     useTvNavigation(mapInstance);
 
@@ -262,10 +271,85 @@ export default function Map({
         });
     }, [focusLocation, isMapLoaded]);
 
+    // Interactive click & hover inspection for flights and ships
+    useEffect(() => {
+        const map = mapRef.current;
+        if (!isMapLoaded || !isMapAlive(map)) return;
+
+        const interactiveLayers = ['flights-layer', 'ships-layer'];
+
+        const onMouseEnter = () => {
+            map.getCanvas().style.cursor = 'pointer';
+        };
+        const onMouseLeave = () => {
+            map.getCanvas().style.cursor = '';
+        };
+        const onFlightClick = (event: MapLayerMouseEvent) => {
+            const feature = event.features?.[0];
+            if (!feature) return;
+            const coords = (feature.geometry as Point).coordinates;
+            setSelectedEntity({
+                kind: 'flight',
+                coordinates: [coords[0], coords[1]],
+                properties: feature.properties as unknown as FlightProperties
+            });
+        };
+        const onShipClick = (event: MapLayerMouseEvent) => {
+            const feature = event.features?.[0];
+            if (!feature) return;
+            const coords = (feature.geometry as Point).coordinates;
+            setSelectedEntity({
+                kind: 'ship',
+                coordinates: [coords[0], coords[1]],
+                properties: feature.properties as unknown as ShipProperties
+            });
+        };
+        const onMapClick = (event: MapLayerMouseEvent) => {
+            const hits = map.queryRenderedFeatures(event.point, {
+                layers: interactiveLayers.filter((id) => Boolean(map.getLayer(id)))
+            });
+            if (hits.length === 0) {
+                setSelectedEntity(null);
+            }
+        };
+
+        interactiveLayers.forEach((layerId) => {
+            if (!map.getLayer(layerId)) return;
+            map.on('mouseenter', layerId, onMouseEnter);
+            map.on('mouseleave', layerId, onMouseLeave);
+        });
+        if (map.getLayer('flights-layer')) map.on('click', 'flights-layer', onFlightClick);
+        if (map.getLayer('ships-layer')) map.on('click', 'ships-layer', onShipClick);
+        map.on('click', onMapClick);
+
+        return () => {
+            interactiveLayers.forEach((layerId) => {
+                map.off('mouseenter', layerId, onMouseEnter);
+                map.off('mouseleave', layerId, onMouseLeave);
+            });
+            map.off('click', 'flights-layer', onFlightClick);
+            map.off('click', 'ships-layer', onShipClick);
+            map.off('click', onMapClick);
+        };
+    }, [isMapLoaded]);
+
+    // Dismiss detail card if its layer is toggled off
+    useEffect(() => {
+        if (selectedEntity?.kind === 'flight' && !layers.flights) {
+            setSelectedEntity(null);
+        } else if (selectedEntity?.kind === 'ship' && !layers.ships) {
+            setSelectedEntity(null);
+        }
+    }, [layers.flights, layers.ships, selectedEntity]);
+
     return (
         <div className="map-wrap relative w-full h-full bg-[#0b0e14]">
             <div ref={containerRef} className="w-full h-full absolute inset-0" />
             <MapHudOverlays mapInstance={mapInstance} isMapLoaded={isMapLoaded} />
+            <TrafficDetailCard
+                entity={selectedEntity}
+                onClose={() => setSelectedEntity(null)}
+            />
         </div>
     );
 }
