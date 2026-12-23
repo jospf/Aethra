@@ -208,16 +208,18 @@ export interface FlightTrafficMetadata {
 export type ShipCategory = 'cargo' | 'tanker' | 'passenger' | 'special' | 'other';
 
 export interface ShipProperties {
-    mmsi: number;
+    mmsi: number | null;
     name: string;
     callsign: string | null;
     type: number;
     category: ShipCategory;
     type_label: string;
-    speed: number;
+    speed: number | null;
     course: number;
     heading: number;
     destination: string;
+    report_hour_utc?: string | null;
+    weather_summary?: string | null;
     source: string;
 }
 

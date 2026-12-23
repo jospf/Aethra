@@ -438,9 +438,9 @@ export default function Sidebar({
                                             ? `${shipMeta.count.toLocaleString()} vessels • ${
                                                   shipMeta.aisstream_enabled
                                                       ? 'Global AIS'
-                                                      : 'Baltic Open AIS'
+                                                      : 'Global VOS + Baltic AIS'
                                               }`
-                                            : 'Live AIS vessel feed'
+                                            : 'Live global & AIS vessel feed'
                                     }
                                     checked={layers.ships}
                                     onToggle={() => toggleLayer('ships')}

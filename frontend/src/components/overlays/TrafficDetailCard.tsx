@@ -112,6 +112,7 @@ export default function TrafficDetailCard({ entity, onClose }: TrafficDetailCard
 
     const s = entity.properties;
     const badgeClass = SHIP_BADGE_CLASSES[s.category] ?? SHIP_BADGE_CLASSES.other;
+    const isVos = s.source === 'noaa_vos' || s.mmsi == null;
 
     return (
         <div className="absolute bottom-28 left-5 z-20 w-72 bg-slate-950/90 backdrop-blur-xl border border-cyan-400/30 rounded-xl shadow-[0_0_24px_rgba(6,182,212,0.2)] p-4 pointer-events-auto text-gray-200">
@@ -129,7 +130,9 @@ export default function TrafficDetailCard({ entity, onClose }: TrafficDetailCard
                             {s.type_label}
                         </span>
                         <span className="text-[0.62rem] text-gray-400 font-mono">
-                            MMSI {s.mmsi}
+                            {isVos
+                                ? `WMO VOS${s.report_hour_utc ? ` • ${s.report_hour_utc}` : ''}`
+                                : `MMSI ${s.mmsi}`}
                         </span>
                     </div>
                 </div>
@@ -143,29 +146,52 @@ export default function TrafficDetailCard({ entity, onClose }: TrafficDetailCard
                 </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
-                <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
-                    <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
-                        Speed
+            {isVos ? (
+                <div className="grid grid-cols-1 gap-2.5 text-xs font-mono">
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Region
+                        </div>
+                        <div className="text-white font-semibold truncate">
+                            {s.destination || 'Open Ocean'}
+                        </div>
                     </div>
-                    <div className="text-white font-semibold">{s.speed.toFixed(1)} kt</div>
-                </div>
-                <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
-                    <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
-                        Heading
-                    </div>
-                    <div className="text-white font-semibold">{Math.round(s.heading)}°</div>
-                </div>
-                <div className="col-span-2 bg-slate-900/70 rounded-lg p-2 border border-white/5">
-                    <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
-                        Destination
-                    </div>
-                    <div className="text-white font-semibold truncate">
-                        {s.destination || 'Unknown'}
-                        {s.callsign ? ` • ${s.callsign}` : ''}
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Marine Weather
+                        </div>
+                        <div className="text-white font-semibold leading-snug">
+                            {s.weather_summary || 'Standard position report'}
+                        </div>
                     </div>
                 </div>
-            </div>
+            ) : (
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Speed
+                        </div>
+                        <div className="text-white font-semibold">
+                            {s.speed != null ? `${s.speed.toFixed(1)} kt` : '—'}
+                        </div>
+                    </div>
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Heading
+                        </div>
+                        <div className="text-white font-semibold">{Math.round(s.heading)}°</div>
+                    </div>
+                    <div className="col-span-2 bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Destination
+                        </div>
+                        <div className="text-white font-semibold truncate">
+                            {s.destination || 'Unknown'}
+                            {s.callsign ? ` • ${s.callsign}` : ''}
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <div className="flex items-center justify-between text-[0.6rem] font-mono text-gray-500 mt-3 pt-2 border-t border-white/10">
                 <span>{formatCoords(lon, lat)}</span>

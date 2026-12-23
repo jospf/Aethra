@@ -180,3 +180,35 @@ async def test_maritime_digitraffic_join_and_stale_filter(tmp_path: Path) -> Non
     assert p["heading"] == 248.2  # fell back from sentinel 511 to COG
     assert result["metadata"]["source"] == "digitraffic"
     assert result["metadata"]["aisstream_enabled"] is False
+
+
+def test_parse_noaa_vos_html_and_ocean_region() -> None:
+    sample_html = (
+        "<pre>"
+        "<span>SHIP 03 41.9 11.3 70 5.7 - - - 1014.0 - 13.5 16.8 12.3 20.4 4</span>"
+        "<span>SHIP 02 41.9 11.3 80 6.0 - - - 1013.0 - 13.0 16.5 12.0 20.0 4</span>"
+        "<span>SHIP 03 59.9 24.9 90 4.0 - - - 1010.0 - 2.0 3.0 1.0 - -</span>"
+        "<span>WDC1234 03 21.3 -157.9 70 4.1 - - - 1016.2 - 27.0 25.5 20.0 - -</span>"
+        "</pre>"
+    )
+    features = maritime.parse_noaa_vos_html(sample_html)
+    # Row 2 deduped against row 1; row 3 skipped (Baltic Digitraffic box)
+    assert len(features) == 2
+
+    med = features[0]["properties"]
+    assert med["name"] == "VOS Merchant Vessel"
+    assert med["mmsi"] is None
+    assert med["destination"] == "Mediterranean Sea"
+    assert med["report_hour_utc"] == "03:00 UTC"
+    assert "1014.0 hPa" in med["weather_summary"]
+    assert "Air 13.5°C" in med["weather_summary"]
+    assert "Sea 16.8°C" in med["weather_summary"]
+    assert "Wind 11 kt" in med["weather_summary"]
+
+    pac = features[1]["properties"]
+    assert pac["name"] == "WDC1234"
+    assert pac["callsign"] == "WDC1234"
+    assert pac["destination"] == "North Pacific"
+    assert maritime.classify_ocean_region(27.6, -92.0) == "Gulf of Mexico"
+    assert maritime.classify_ocean_region(-13.1, 114.2) == "Indian Ocean"
+    assert maritime.classify_ocean_region(43.8, -77.0) == "Great Lakes"

@@ -88,6 +88,15 @@ def _mock_transport(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=[])
     if "meri.digitraffic.fi/api/ais/v1/locations" in url:
         return httpx.Response(200, json={"type": "FeatureCollection", "features": []})
+    if "ndbc.noaa.gov/ship_obs.php" in url:
+        return httpx.Response(
+            200,
+            text=(
+                "<span>SHIP     03  21.3 -157.9   70   4.1     -     -     - 1016.2"
+                "     -  27.0  25.5  20.0     -    -     -     -      -     -     -"
+                "      -  ---- -----</span>"
+            ),
+        )
     if "opensky-network.org" in url:
         return httpx.Response(
             200,
