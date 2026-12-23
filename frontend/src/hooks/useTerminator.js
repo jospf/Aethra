@@ -1,28 +1,29 @@
 import { useState, useEffect } from 'react';
-import { createNightPolygon, createDayPolygon } from '../utils/terminator';
+import {
+    createNightPolygon,
+    createTwilightPolygons,
+    getSubsolarPoint
+} from '../utils/terminator';
+
+function computeSnapshot(date) {
+    return {
+        twilightCollection: createTwilightPolygons(date),
+        nightPolygon: createNightPolygon(date),
+        subsolarPoint: getSubsolarPoint(date)
+    };
+}
 
 /**
- * Hook to calculate and update terminator position
- * Updates every minute
- * Returns both night and day polygons
+ * Calculates and updates terminator twilight polygons and subsolar point every minute.
  */
 export function useTerminator() {
-    // Calculate initial polygons immediately using lazy initialization
-    const [nightPolygon, setNightPolygon] = useState(() => createNightPolygon(new Date()));
-    const [dayPolygon, setDayPolygon] = useState(() => createDayPolygon(new Date()));
+    const [snapshot, setSnapshot] = useState(() => computeSnapshot(new Date()));
 
     useEffect(() => {
-        const updateTerminator = () => {
-            const now = new Date();
-            setNightPolygon(createNightPolygon(now));
-            setDayPolygon(createDayPolygon(now));
-        };
-
-        // Update every minute
-        const interval = setInterval(updateTerminator, 60000);
-
+        const update = () => setSnapshot(computeSnapshot(new Date()));
+        const interval = setInterval(update, 60000);
         return () => clearInterval(interval);
     }, []);
 
-    return { nightPolygon, dayPolygon };
+    return snapshot;
 }

@@ -75,13 +75,13 @@ This document records the codebase audit, tech-stack decisions, phased refactori
 - [x] Add deterministic `pytest` suite (`backend/tests/test_cache.py`, `backend/tests/test_api.py`).
 
 ### Phase 2: Single-WebGL Map Engine & Frontend Decomposition
-- [ ] Collapse `mapBottom` + `mapTop` into a single **MapLibre GL v5** instance.
-- [ ] Implement Day/Night Mode differential rendering inside one WebGL context (smooth twilight feathering via masked raster layer or custom shader).
-- [ ] Lazy-load `cables.json` and `timezones.json` only when enabled; move `visibleClocks` / `idlDays` updates out of React `setState` in `map.on('render')` into lightweight DOM refs (`translate3d`).
-- [ ] Split `Map.jsx` into a declarative plugin layer registry (`src/layers/{terminator,cityLights,sunMoon,satellites,precipitation,aurora,earthquakes,volcanoes,flights,ships,cables,timezones,dateLine}/`).
-- [ ] Introduce persisted **Zustand** store (`useDashboardStore`) with URL parameter sync to remove prop drilling.
-- [ ] Replace `!important` Tailwind-chain TV-mode CSS overrides with root `rem` scaling (`html.tv-mode`) and spatial D-pad/keyboard focus management.
-- [ ] Move orbital propagation for ISS, Tiangong, GPS, Iridium, and Starlink into a client-side **`satellite.js` Web Worker** fed by `/api/tle/{group}`.
+- [x] Collapse `mapBottom` + `mapTop` into a single **MapLibre GL v5** instance.
+- [x] Implement Day/Night Mode differential rendering inside one WebGL context (smooth twilight feathering via masked raster layer or custom shader).
+- [x] Lazy-load `cables.json` and `timezones.json` only when enabled; move `visibleClocks` / `idlDays` updates out of React `setState` in `map.on('render')` into lightweight DOM refs (`translate3d`).
+- [x] Split `Map.jsx` into a declarative plugin layer registry (`src/layers/{terminator,cityLights,sunMoon,satellites,precipitation,aurora,earthquakes,volcanoes,flights,ships,cables,timezones,dateLine}/`).
+- [x] Introduce persisted **Zustand** store (`useDashboardStore`) with URL parameter sync to remove prop drilling.
+- [x] Replace `!important` Tailwind-chain TV-mode CSS overrides with root `rem` scaling (`html.tv-mode`) and spatial D-pad/keyboard focus management.
+- [x] Move orbital propagation for ISS, Tiangong, GPS, Iridium, and Starlink into a client-side **`satellite.js` Web Worker** fed by `/api/tle/{group}`.
 
 ### Phase 3: TypeScript, Testing & CI Hardening
 - [ ] Migrate utils, API types, store, hooks, and components incrementally to TypeScript.
