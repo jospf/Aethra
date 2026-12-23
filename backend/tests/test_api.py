@@ -22,6 +22,12 @@ SAMPLE_ISS_TLE = (
     "2 25544  51.6326  90.7088 0006854 153.8566 206.2770 15.49944934600860\n"
 )
 
+SAMPLE_HUBBLE_TLE = (
+    "HST\n"
+    "1 20580U 90037B   26357.02635352  .00002228  00000+0  61436-4 0  9990\n"
+    "2 20580  28.4716 228.0377 0002373  83.4559 276.6308 15.32674273817551\n"
+)
+
 SAMPLE_GVP_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
@@ -37,6 +43,8 @@ SAMPLE_GVP_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 def _mock_transport(request: httpx.Request) -> httpx.Response:
     url = str(request.url)
 
+    if "CATNR=20580" in url:
+        return httpx.Response(200, text=SAMPLE_HUBBLE_TLE)
     if "celestrak.org" in url:
         return httpx.Response(200, text=SAMPLE_ISS_TLE)
     if "planetary_k_index_1m.json" in url:
@@ -178,6 +186,13 @@ def test_tle_endpoint_and_invalid_group(client: TestClient) -> None:
     assert data["group"] == "stations"
     assert data["count"] == 1
     assert "ISS (ZARYA)" in data["raw_tle"]
+
+    hubble = client.get("/api/tle/hubble")
+    assert hubble.status_code == 200
+    hubble_data = hubble.json()
+    assert hubble_data["group"] == "hubble"
+    assert hubble_data["count"] == 1
+    assert "HST" in hubble_data["raw_tle"]
 
     bad = client.get("/api/tle/unknown")
     assert bad.status_code == 400

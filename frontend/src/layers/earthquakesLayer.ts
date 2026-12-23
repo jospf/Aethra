@@ -1,5 +1,39 @@
+import type { FeatureCollection } from 'geojson';
 import type { MapLayerController } from '../types/telemetry';
 import { EMPTY_FC, isMapAlive, setLayerVisibility, setSourceData } from './icons';
+
+const enrichedCache = new WeakMap<FeatureCollection, FeatureCollection>();
+
+function enrichEarthquakesWithDepth(fc: FeatureCollection): FeatureCollection {
+    const cached = enrichedCache.get(fc);
+    if (cached) return cached;
+
+    const enriched: FeatureCollection = {
+        type: 'FeatureCollection',
+        features: fc.features.map((feature) => {
+            const coords =
+                feature.geometry && feature.geometry.type === 'Point'
+                    ? feature.geometry.coordinates
+                    : null;
+            const rawDepth = coords && coords.length >= 3 ? coords[2] : null;
+            const depth_km =
+                typeof rawDepth === 'number' && Number.isFinite(rawDepth)
+                    ? Math.round(rawDepth * 10) / 10
+                    : null;
+
+            return {
+                ...feature,
+                properties: {
+                    ...(feature.properties ?? {}),
+                    depth_km
+                }
+            };
+        })
+    };
+
+    enrichedCache.set(fc, enriched);
+    return enriched;
+}
 
 export const earthquakesLayer: MapLayerController = {
     id: 'earthquakes',
@@ -49,7 +83,7 @@ export const earthquakesLayer: MapLayerController = {
     },
     update(map, state, data) {
         if (data.earthquakeData) {
-            setSourceData(map, 'earthquakes', data.earthquakeData);
+            setSourceData(map, 'earthquakes', enrichEarthquakesWithDepth(data.earthquakeData));
         }
         const visible = Boolean(state.layers.earthquakes);
         setLayerVisibility(map, 'earthquakes-layer', visible);

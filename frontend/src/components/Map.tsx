@@ -1,11 +1,11 @@
-import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson';
+import type { Feature, FeatureCollection, MultiLineString } from 'geojson';
 import maplibregl, {
     type Map as MapLibreMap,
     type MapLayerMouseEvent,
     type StyleSpecification
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAurora } from '../hooks/useAurora';
 import { useTerminator } from '../hooks/useTerminator';
 import { useTvNavigation } from '../hooks/useTvNavigation';
@@ -16,22 +16,37 @@ import { registerNightLightsProtocol } from '../layers/nightLightsProtocol';
 import { useDashboardStore } from '../store/useDashboardStore';
 import type {
     ConstellationMap,
-    FlightProperties,
+    LayerVisibilityState,
     MapLayerData,
     MapLayerState,
     MapProjectionId,
     MapStyleId,
     MoonTelemetry,
     OrbitalPosition,
-    SelectedTrafficEntity,
-    ShipProperties
+    SelectedMapEntity
 } from '../types/telemetry';
+import { parseInspectableFeature } from '../utils/entityParser';
+import { computeFootprintRadiusKm } from '../utils/orbital';
+import EntityDetailCard from './overlays/EntityDetailCard';
 import MapHudOverlays from './overlays/MapHudOverlays';
-import TrafficDetailCard from './overlays/TrafficDetailCard';
 
 registerNightLightsProtocol();
 
 const BASE_STYLES: readonly MapStyleId[] = ['satellite', 'dark', 'light', 'grey'];
+
+const INTERACTIVE_LAYER_PRIORITY = [
+    'iss-layer',
+    'tiangong-layer',
+    'hubble-layer',
+    'volcanoes-layer',
+    'earthquakes-layer',
+    'flights-layer',
+    'ships-layer',
+    'gps-layer',
+    'iridium-layer',
+    'starlink-layer',
+    'cables-hit-layer'
+] as const;
 
 function buildInitialStyle(
     initialStyle: MapStyleId,
@@ -80,11 +95,37 @@ function buildInitialStyle(
     };
 }
 
+function isEntityLayerVisible(entity: SelectedMapEntity, layers: LayerVisibilityState): boolean {
+    switch (entity.kind) {
+        case 'flight':
+            return layers.flights;
+        case 'ship':
+            return layers.ships;
+        case 'earthquake':
+            return layers.earthquakes;
+        case 'volcano':
+            return layers.volcanoes;
+        case 'cable':
+            return layers.cables;
+        case 'satellite': {
+            const idStr = String(entity.properties.id);
+            if (idStr === '25544') return layers.iss;
+            if (idStr === '48274') return layers.tiangong;
+            if (idStr === '20580' || entity.properties.category === 'telescope') return layers.hubble;
+            if (entity.properties.category === 'gps') return layers.gps;
+            if (entity.properties.category === 'iridium') return layers.iridium;
+            if (entity.properties.category === 'starlink') return layers.starlink;
+            return layers.iss || layers.tiangong || layers.hubble;
+        }
+    }
+}
+
 interface MapProps {
     moonData: MoonTelemetry | null;
     issData: OrbitalPosition | null;
     issTrack: Feature<MultiLineString> | null;
     tiangongData: OrbitalPosition | null;
+    hubbleData: OrbitalPosition | null;
     constellations: ConstellationMap;
     earthquakeData: FeatureCollection | null;
     volcanoData: FeatureCollection | null;
@@ -97,6 +138,7 @@ export default function Map({
     issData,
     issTrack,
     tiangongData,
+    hubbleData,
     constellations,
     earthquakeData,
     volcanoData,
@@ -110,6 +152,7 @@ export default function Map({
     const showDateLine = useDashboardStore((s) => s.showDateLine);
     const showTimezones = useDashboardStore((s) => s.showTimezones);
     const focusLocation = useDashboardStore((s) => s.focusLocation);
+    const locate = useDashboardStore((s) => s.locate);
 
     const { twilightCollection, subsolarPoint } = useTerminator();
     const { radarPath, host: radarHost } = useWeather(layers.precipitation);
@@ -119,9 +162,37 @@ export default function Map({
     const mapRef = useRef<MapLibreMap | null>(null);
     const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null);
     const [isMapLoaded, setIsMapLoaded] = useState(false);
-    const [selectedEntity, setSelectedEntity] = useState<SelectedTrafficEntity | null>(null);
+    const [selectedEntity, setSelectedEntity] = useState<SelectedMapEntity | null>(null);
 
     useTvNavigation(mapInstance);
+
+    const activeSelectedEntity = useMemo<SelectedMapEntity | null>(() => {
+        if (!selectedEntity) return null;
+        if (selectedEntity.kind !== 'satellite') return selectedEntity;
+
+        const idStr = String(selectedEntity.properties.id);
+        let live: OrbitalPosition | null = null;
+        if (idStr === '25544' && issData) live = issData;
+        else if (idStr === '48274' && tiangongData) live = tiangongData;
+        else if (idStr === '20580' && hubbleData) live = hubbleData;
+
+        if (!live) return selectedEntity;
+
+        const altitudeKm = Number.isFinite(live.altitude_km) ? live.altitude_km : live.altitude;
+        return {
+            kind: 'satellite',
+            coordinates: [live.longitude, live.latitude],
+            properties: {
+                ...selectedEntity.properties,
+                altitude_km: altitudeKm,
+                velocity_kms: live.velocity_kms ?? selectedEntity.properties.velocity_kms,
+                inclination_deg: live.inclination_deg ?? selectedEntity.properties.inclination_deg,
+                period_min: live.period_min ?? selectedEntity.properties.period_min,
+                footprint_radius_km:
+                    live.footprint_radius_km ?? computeFootprintRadiusKm(altitudeKm)
+            }
+        };
+    }, [selectedEntity, issData, tiangongData, hubbleData]);
 
     useEffect(() => {
         if (mapRef.current || !containerRef.current) return;
@@ -194,6 +265,8 @@ export default function Map({
             issData,
             issTrack,
             tiangongData,
+            hubbleData,
+            selectedEntity: activeSelectedEntity,
             constellations
         };
 
@@ -224,6 +297,8 @@ export default function Map({
         issData,
         issTrack,
         tiangongData,
+        hubbleData,
+        activeSelectedEntity,
         constellations
     ]);
 
@@ -271,84 +346,105 @@ export default function Map({
         });
     }, [focusLocation, isMapLoaded]);
 
-    // Interactive click & hover inspection for flights and ships
+    // Priority-ordered universal click & hover inspection
     useEffect(() => {
         const map = mapRef.current;
         if (!isMapLoaded || !isMapAlive(map)) return;
 
-        const interactiveLayers = ['flights-layer', 'ships-layer'];
+        const getExistingLayers = () =>
+            INTERACTIVE_LAYER_PRIORITY.filter((id) => Boolean(map.getLayer(id)));
 
-        const onMouseEnter = () => {
-            map.getCanvas().style.cursor = 'pointer';
-        };
-        const onMouseLeave = () => {
-            map.getCanvas().style.cursor = '';
-        };
-        const onFlightClick = (event: MapLayerMouseEvent) => {
-            const feature = event.features?.[0];
-            if (!feature) return;
-            const coords = (feature.geometry as Point).coordinates;
-            setSelectedEntity({
-                kind: 'flight',
-                coordinates: [coords[0], coords[1]],
-                properties: feature.properties as unknown as FlightProperties
-            });
-        };
-        const onShipClick = (event: MapLayerMouseEvent) => {
-            const feature = event.features?.[0];
-            if (!feature) return;
-            const coords = (feature.geometry as Point).coordinates;
-            setSelectedEntity({
-                kind: 'ship',
-                coordinates: [coords[0], coords[1]],
-                properties: feature.properties as unknown as ShipProperties
-            });
-        };
         const onMapClick = (event: MapLayerMouseEvent) => {
-            const hits = map.queryRenderedFeatures(event.point, {
-                layers: interactiveLayers.filter((id) => Boolean(map.getLayer(id)))
-            });
+            const queryLayers = getExistingLayers();
+            if (queryLayers.length === 0) {
+                setSelectedEntity(null);
+                return;
+            }
+            const { x, y } = event.point;
+            const hits = map.queryRenderedFeatures(
+                [
+                    [x - 6, y - 6],
+                    [x + 6, y + 6]
+                ],
+                { layers: queryLayers }
+            );
             if (hits.length === 0) {
                 setSelectedEntity(null);
+                return;
             }
+
+            let bestFeature = hits[0];
+            let bestRank = INTERACTIVE_LAYER_PRIORITY.indexOf(
+                bestFeature.layer.id as (typeof INTERACTIVE_LAYER_PRIORITY)[number]
+            );
+            for (let i = 1; i < hits.length; i++) {
+                const rank = INTERACTIVE_LAYER_PRIORITY.indexOf(
+                    hits[i].layer.id as (typeof INTERACTIVE_LAYER_PRIORITY)[number]
+                );
+                if (rank !== -1 && (bestRank === -1 || rank < bestRank)) {
+                    bestFeature = hits[i];
+                    bestRank = rank;
+                }
+            }
+
+            const coords: [number, number] =
+                bestFeature.geometry && bestFeature.geometry.type === 'Point'
+                    ? [bestFeature.geometry.coordinates[0], bestFeature.geometry.coordinates[1]]
+                    : [event.lngLat.lng, event.lngLat.lat];
+
+            const parsed = parseInspectableFeature(
+                bestFeature.layer.id,
+                (bestFeature.properties ?? {}) as Record<string, unknown>,
+                coords
+            );
+            setSelectedEntity(parsed);
         };
 
-        interactiveLayers.forEach((layerId) => {
-            if (!map.getLayer(layerId)) return;
-            map.on('mouseenter', layerId, onMouseEnter);
-            map.on('mouseleave', layerId, onMouseLeave);
-        });
-        if (map.getLayer('flights-layer')) map.on('click', 'flights-layer', onFlightClick);
-        if (map.getLayer('ships-layer')) map.on('click', 'ships-layer', onShipClick);
+        const onMouseMove = (event: MapLayerMouseEvent) => {
+            if (map.isMoving()) return;
+            const queryLayers = getExistingLayers();
+            if (queryLayers.length === 0) {
+                map.getCanvas().style.cursor = '';
+                return;
+            }
+            const { x, y } = event.point;
+            const hits = map.queryRenderedFeatures(
+                [
+                    [x - 5, y - 5],
+                    [x + 5, y + 5]
+                ],
+                { layers: queryLayers }
+            );
+            map.getCanvas().style.cursor = hits.length > 0 ? 'pointer' : '';
+        };
+
         map.on('click', onMapClick);
+        map.on('mousemove', onMouseMove);
 
         return () => {
-            interactiveLayers.forEach((layerId) => {
-                map.off('mouseenter', layerId, onMouseEnter);
-                map.off('mouseleave', layerId, onMouseLeave);
-            });
-            map.off('click', 'flights-layer', onFlightClick);
-            map.off('click', 'ships-layer', onShipClick);
             map.off('click', onMapClick);
+            map.off('mousemove', onMouseMove);
+            if (isMapAlive(map)) {
+                map.getCanvas().style.cursor = '';
+            }
         };
     }, [isMapLoaded]);
 
-    // Dismiss detail card if its layer is toggled off
+    // Dismiss detail card if its owning layer is toggled off
     useEffect(() => {
-        if (selectedEntity?.kind === 'flight' && !layers.flights) {
-            setSelectedEntity(null);
-        } else if (selectedEntity?.kind === 'ship' && !layers.ships) {
+        if (selectedEntity && !isEntityLayerVisible(selectedEntity, layers)) {
             setSelectedEntity(null);
         }
-    }, [layers.flights, layers.ships, selectedEntity]);
+    }, [layers, selectedEntity]);
 
     return (
         <div className="map-wrap relative w-full h-full bg-[#0b0e14]">
             <div ref={containerRef} className="w-full h-full absolute inset-0" />
             <MapHudOverlays mapInstance={mapInstance} isMapLoaded={isMapLoaded} />
-            <TrafficDetailCard
-                entity={selectedEntity}
+            <EntityDetailCard
+                entity={activeSelectedEntity}
                 onClose={() => setSelectedEntity(null)}
+                onLocate={locate}
             />
         </div>
     );

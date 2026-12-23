@@ -4,7 +4,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 export type MapStyleId = 'satellite' | 'dark' | 'light' | 'grey';
 export type MapProjectionId = 'mercator' | 'globe';
 export type SatelliteGroup = 'gps' | 'iridium' | 'starlink';
-export type TleGroup = 'stations' | SatelliteGroup;
+export type TleGroup = 'stations' | 'hubble' | SatelliteGroup;
 
 export interface LayerVisibilityState {
     night: boolean;
@@ -14,6 +14,8 @@ export interface LayerVisibilityState {
     iss: boolean;
     issTrack: boolean;
     tiangong: boolean;
+    hubble: boolean;
+    satFootprints: boolean;
     gps: boolean;
     iridium: boolean;
     starlink: boolean;
@@ -58,6 +60,9 @@ export interface OrbitalPosition {
     altitude_km: number;
     altitude: number;
     velocity_kms: number;
+    inclination_deg?: number | null;
+    period_min?: number | null;
+    footprint_radius_km?: number;
     timestamp?: string;
     tle_source?: string | null;
 }
@@ -165,6 +170,8 @@ export interface MapLayerData {
     issData?: OrbitalPosition | null;
     issTrack?: Feature<MultiLineString> | null;
     tiangongData?: OrbitalPosition | null;
+    hubbleData?: OrbitalPosition | null;
+    selectedEntity?: SelectedMapEntity | null;
     constellations?: ConstellationMap;
 }
 
@@ -231,6 +238,57 @@ export interface ShipTrafficMetadata {
     updated_at: string;
 }
 
-export type SelectedTrafficEntity =
+export type SatelliteCategory = 'station' | 'telescope' | 'gps' | 'iridium' | 'starlink';
+
+export interface SatelliteFeatureProperties {
+    name: string;
+    id: number | string;
+    category: SatelliteCategory;
+    altitude_km: number;
+    velocity_kms: number | null;
+    inclination_deg: number | null;
+    period_min: number | null;
+    footprint_radius_km: number;
+}
+
+export interface EarthquakeFeatureProperties {
+    mag: number;
+    place: string;
+    time: number;
+    depth_km: number | null;
+    url: string | null;
+    tsunami: number;
+    felt: number | null;
+    magType: string | null;
+    status: string | null;
+}
+
+export interface VolcanoFeatureProperties {
+    name: string;
+    country: string;
+    region: string;
+    elevation: number | null;
+    type: string;
+    status: string;
+    alert_level: 'high' | 'medium' | 'low';
+}
+
+export interface CableFeatureProperties {
+    id: string;
+    name: string;
+    length: string | null;
+    rfs: string | null;
+    owners: string | null;
+    url: string | null;
+    landing_points: string[];
+}
+
+export type SelectedMapEntity =
     | { kind: 'flight'; coordinates: [number, number]; properties: FlightProperties }
-    | { kind: 'ship'; coordinates: [number, number]; properties: ShipProperties };
+    | { kind: 'ship'; coordinates: [number, number]; properties: ShipProperties }
+    | { kind: 'satellite'; coordinates: [number, number]; properties: SatelliteFeatureProperties }
+    | { kind: 'earthquake'; coordinates: [number, number]; properties: EarthquakeFeatureProperties }
+    | { kind: 'volcano'; coordinates: [number, number]; properties: VolcanoFeatureProperties }
+    | { kind: 'cable'; coordinates: [number, number]; properties: CableFeatureProperties };
+
+export type SelectedTrafficEntity = SelectedMapEntity;

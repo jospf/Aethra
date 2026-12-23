@@ -1,4 +1,4 @@
-import type { Feature, MultiLineString, Position } from 'geojson';
+import type { Feature, MultiLineString, Polygon, Position } from 'geojson';
 import {
     degreesLat,
     degreesLong,
@@ -10,10 +10,177 @@ import {
 } from 'satellite.js';
 import type { OrbitalPosition } from '../types/telemetry';
 
+export const EARTH_RADIUS_KM = 6371.0;
+
 export interface ParsedSatellite {
     name: string;
     satnum: number | string;
     satrec: SatRec;
+}
+
+export interface FootprintStyleProps {
+    id: string;
+    name: string;
+    color: string;
+    selected?: boolean;
+}
+
+export function computeFootprintRadiusKm(altitudeKm: number): number {
+    if (!Number.isFinite(altitudeKm) || altitudeKm <= 0) {
+        return 0;
+    }
+    const delta = Math.acos(Math.min(1, EARTH_RADIUS_KM / (EARTH_RADIUS_KM + altitudeKm)));
+    return Math.round(EARTH_RADIUS_KM * delta * 10) / 10;
+}
+
+function wrapLon(lon: number): number {
+    return ((((lon + 180) % 360) + 360) % 360) - 180;
+}
+
+export function computeFootprintGeometry(
+    latDeg: number,
+    lonDeg: number,
+    altitudeKm: number,
+    props: FootprintStyleProps,
+    steps = 96
+): { ring: Feature<MultiLineString>; fill: Feature<Polygon> } {
+    const safeAlt = Number.isFinite(altitudeKm) && altitudeKm > 0 ? altitudeKm : 1;
+    let delta = Math.acos(Math.min(1, EARTH_RADIUS_KM / (EARTH_RADIUS_KM + safeAlt)));
+    let deltaDeg = (delta * 180) / Math.PI;
+    const lat0 = (latDeg * Math.PI) / 180;
+
+    // Avoid exact pole-tangent singularity when |lat| + delta == 90°
+    if (Math.abs(Math.abs(latDeg) + deltaDeg - 90) < 0.15) {
+        deltaDeg = 89.85 - Math.abs(latDeg);
+        delta = (deltaDeg * Math.PI) / 180;
+    }
+
+    const ringProps = {
+        id: props.id,
+        name: props.name,
+        color: props.color,
+        selected: Boolean(props.selected)
+    };
+
+    // Polar-enclosing spherical cap (e.g., MEO GPS satellites above ~13.9° latitude)
+    if (Math.abs(latDeg) + deltaDeg > 90) {
+        const horizonPts: Position[] = [];
+        for (let lng = -180; lng <= 180; lng += 3) {
+            const dLon = ((lng - lonDeg) * Math.PI) / 180;
+            const a = Math.cos(lat0) * Math.cos(dLon);
+            const b = Math.sin(lat0);
+            const r = Math.hypot(a, b);
+            const alpha = Math.atan2(b, a);
+            const ratio = Math.max(-1, Math.min(1, Math.cos(delta) / Math.max(r, 1e-12)));
+            const phi = latDeg >= 0 ? alpha - Math.acos(ratio) : alpha + Math.acos(ratio);
+            horizonPts.push([lng, (phi * 180) / Math.PI]);
+        }
+
+        const wrapLat = latDeg >= 0 ? 85 : -85;
+        const polyRing: Position[] = [
+            ...horizonPts,
+            [180, wrapLat],
+            [-180, wrapLat],
+            horizonPts[0]
+        ];
+
+        return {
+            ring: {
+                type: 'Feature',
+                geometry: {
+                    type: 'MultiLineString',
+                    coordinates: [horizonPts]
+                },
+                properties: ringProps
+            },
+            fill: {
+                type: 'Feature',
+                geometry: {
+                    type: 'Polygon',
+                    coordinates: [polyRing]
+                },
+                properties: ringProps
+            }
+        };
+    }
+
+    const unwrappedPts: Position[] = [];
+    const wrappedPts: Position[] = [];
+
+    for (let k = 0; k <= steps; k++) {
+        const theta = (2 * Math.PI * k) / steps;
+        const sinLat = Math.max(
+            -1,
+            Math.min(1, Math.sin(lat0) * Math.cos(delta) + Math.cos(lat0) * Math.sin(delta) * Math.cos(theta))
+        );
+        const lat = Math.asin(sinLat);
+        const latDegPt = (lat * 180) / Math.PI;
+        const dLon = Math.atan2(
+            Math.sin(theta) * Math.sin(delta) * Math.cos(lat0),
+            Math.cos(delta) - Math.sin(lat0) * sinLat
+        );
+        const lonUnwrapped = lonDeg + (dLon * 180) / Math.PI;
+        const lonWrapped = wrapLon(lonUnwrapped);
+
+        unwrappedPts.push([lonUnwrapped, latDegPt]);
+        wrappedPts.push([lonWrapped, latDegPt]);
+    }
+
+    // Split wrapped ring cleanly across the ±180° antimeridian so MapLibre never draws a horizontal slash
+    const segments: Position[][] = [];
+    let current: Position[] = [];
+
+    for (let i = 0; i < wrappedPts.length; i++) {
+        const pt = wrappedPts[i];
+        if (current.length === 0) {
+            current.push(pt);
+            continue;
+        }
+        const prev = current[current.length - 1];
+        const diff = pt[0] - prev[0];
+        if (Math.abs(diff) > 180) {
+            // Crossing antimeridian: interpolate crossing latitude
+            const prevSign = prev[0] >= 0 ? 1 : -1;
+            const edgePrev = prevSign * 180;
+            const edgeCurr = -prevSign * 180;
+            const totalSpan = diff > 0 ? 360 - diff : 360 + diff;
+            const distToEdge = Math.abs(edgePrev - prev[0]);
+            const t = totalSpan > 0 ? distToEdge / totalSpan : 0.5;
+            const latCross = prev[1] + (pt[1] - prev[1]) * t;
+
+            current.push([edgePrev, latCross]);
+            segments.push(current);
+            current = [[edgeCurr, latCross], pt];
+        } else {
+            current.push(pt);
+        }
+    }
+
+    if (current.length > 0) {
+        segments.push(current);
+    }
+
+    const closed = unwrappedPts.slice();
+    closed[closed.length - 1] = closed[0];
+
+    return {
+        ring: {
+            type: 'Feature',
+            geometry: {
+                type: 'MultiLineString',
+                coordinates: segments
+            },
+            properties: ringProps
+        },
+        fill: {
+            type: 'Feature',
+            geometry: {
+                type: 'Polygon',
+                coordinates: [closed]
+            },
+            properties: ringProps
+        }
+    };
 }
 
 export function parseTleText(rawTle: string): ParsedSatellite[] {
@@ -86,6 +253,11 @@ export function propagateSingle(
     const vel = pv.velocity;
     const velocityKms = vel && typeof vel === 'object' ? Math.hypot(vel.x, vel.y, vel.z) : 0;
     const roundedAlt = Math.round(altitudeKm * 100) / 100;
+    const inclinationDeg = Number.isFinite(entry.satrec.inclo)
+        ? Math.round(((entry.satrec.inclo * 180) / Math.PI) * 10) / 10
+        : null;
+    const periodMin =
+        entry.satrec.no > 0 ? Math.round(((2 * Math.PI) / entry.satrec.no) * 10) / 10 : null;
 
     return {
         name: entry.name,
@@ -95,6 +267,9 @@ export function propagateSingle(
         altitude_km: roundedAlt,
         altitude: roundedAlt,
         velocity_kms: Math.round(velocityKms * 100) / 100,
+        inclination_deg: inclinationDeg,
+        period_min: periodMin,
+        footprint_radius_km: computeFootprintRadiusKm(roundedAlt),
         timestamp: date.toISOString()
     };
 }

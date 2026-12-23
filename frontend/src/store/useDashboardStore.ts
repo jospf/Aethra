@@ -27,6 +27,8 @@ export const DEFAULT_LAYERS: LayerVisibilityState = {
     iss: false,
     issTrack: false,
     tiangong: false,
+    hubble: false,
+    satFootprints: true,
     gps: false,
     iridium: false,
     starlink: false,

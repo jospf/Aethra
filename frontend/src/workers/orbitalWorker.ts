@@ -11,7 +11,13 @@ import {
 
 type OrbitalWorkerInboundMessage =
     | { type: 'LOAD_TLE'; group: TleGroup; rawTle: string }
-    | { type: 'SET_ACTIVE'; stations: boolean; track: boolean; groups: SatelliteGroup[] }
+    | {
+          type: 'SET_ACTIVE';
+          stations: boolean;
+          track: boolean;
+          hubble?: boolean;
+          groups: SatelliteGroup[];
+      }
     | { type: 'TICK_STATIONS'; includeTrack?: boolean };
 
 export interface OrbitalWorkerOutboundMessage {
@@ -19,6 +25,7 @@ export interface OrbitalWorkerOutboundMessage {
     issData?: OrbitalPosition;
     issTrack?: Feature<MultiLineString>;
     tiangongData?: OrbitalPosition;
+    hubbleData?: OrbitalPosition;
     constellations?: ConstellationMap;
 }
 
@@ -34,10 +41,12 @@ const groupSatellites = new Map<TleGroup, ParsedSatellite[]>();
 let activeConfig: {
     stations: boolean;
     track: boolean;
+    hubble: boolean;
     groups: SatelliteGroup[];
 } = {
     stations: false,
     track: false,
+    hubble: false,
     groups: []
 };
 
@@ -46,33 +55,46 @@ let trackTimer: ReturnType<typeof setInterval> | null = null;
 let constellationTimer: ReturnType<typeof setInterval> | null = null;
 
 function emitStations(includeTrack = false): void {
-    const stations = groupSatellites.get('stations');
-    if (!stations || stations.length === 0) return;
-
     const now = new Date();
     const gmst = gstime(now);
-
-    const issEntry = findStation(stations, 'ISS (ZARYA)', 25544);
-    const tiangongEntry = findStation(stations, 'CSS (TIANHE)', 48274, 'CSS');
 
     const payload: OrbitalWorkerOutboundMessage = {
         type: 'ORBITAL_UPDATE'
     };
 
-    if (issEntry) {
-        const issPos = propagateSingle(issEntry, now, gmst);
-        if (issPos) payload.issData = issPos;
-        if (includeTrack && activeConfig.track) {
-            payload.issTrack = computeTrack(issEntry, now);
+    if (activeConfig.stations || activeConfig.track) {
+        const stations = groupSatellites.get('stations');
+        if (stations && stations.length > 0) {
+            const issEntry = findStation(stations, 'ISS (ZARYA)', 25544);
+            const tiangongEntry = findStation(stations, 'CSS (TIANHE)', 48274, 'CSS');
+
+            if (issEntry) {
+                const issPos = propagateSingle(issEntry, now, gmst);
+                if (issPos) payload.issData = issPos;
+                if (includeTrack && activeConfig.track) {
+                    payload.issTrack = computeTrack(issEntry, now);
+                }
+            }
+
+            if (tiangongEntry) {
+                const tiangongPos = propagateSingle(tiangongEntry, now, gmst);
+                if (tiangongPos) payload.tiangongData = tiangongPos;
+            }
         }
     }
 
-    if (tiangongEntry) {
-        const tiangongPos = propagateSingle(tiangongEntry, now, gmst);
-        if (tiangongPos) payload.tiangongData = tiangongPos;
+    if (activeConfig.hubble) {
+        const hubbleSource = groupSatellites.get('hubble') ?? groupSatellites.get('stations') ?? [];
+        const hubbleEntry = findStation(hubbleSource, 'HST', 20580, 'HUBBLE');
+        if (hubbleEntry) {
+            const hubblePos = propagateSingle(hubbleEntry, now, gmst);
+            if (hubblePos) payload.hubbleData = hubblePos;
+        }
     }
 
-    workerScope.postMessage(payload);
+    if (payload.issData || payload.issTrack || payload.tiangongData || payload.hubbleData) {
+        workerScope.postMessage(payload);
+    }
 }
 
 function emitConstellations(): void {
@@ -99,7 +121,12 @@ function emitConstellations(): void {
                 properties: {
                     name: pt.name,
                     id: pt.id,
-                    altitude_km: pt.altitude_km
+                    category: group,
+                    altitude_km: pt.altitude_km,
+                    velocity_kms: pt.velocity_kms,
+                    inclination_deg: pt.inclination_deg ?? null,
+                    period_min: pt.period_min ?? null,
+                    footprint_radius_km: pt.footprint_radius_km ?? 0
                 }
             });
         }
@@ -120,7 +147,7 @@ function emitConstellations(): void {
 }
 
 function syncTimers(): void {
-    if (activeConfig.stations) {
+    if (activeConfig.stations || activeConfig.hubble) {
         if (!stationTimer) {
             stationTimer = setInterval(() => emitStations(false), 2000);
         }
@@ -157,6 +184,8 @@ workerScope.onmessage = (event: MessageEvent<OrbitalWorkerInboundMessage>) => {
         groupSatellites.set(msg.group, parsed);
         if (msg.group === 'stations') {
             emitStations(true);
+        } else if (msg.group === 'hubble') {
+            emitStations(false);
         } else if (activeConfig.groups.includes(msg.group)) {
             emitConstellations();
         }
@@ -167,10 +196,11 @@ workerScope.onmessage = (event: MessageEvent<OrbitalWorkerInboundMessage>) => {
         activeConfig = {
             stations: Boolean(msg.stations),
             track: Boolean(msg.track),
+            hubble: Boolean(msg.hubble),
             groups: Array.isArray(msg.groups) ? msg.groups : []
         };
         syncTimers();
-        if (activeConfig.stations || activeConfig.track) {
+        if (activeConfig.stations || activeConfig.track || activeConfig.hubble) {
             emitStations(activeConfig.track);
         }
         if (activeConfig.groups.length > 0) {

@@ -97,9 +97,10 @@ function App() {
         return list;
     }, [layers.gps, layers.iridium, layers.starlink]);
 
-    const { issData, issTrack, tiangongData, constellations } = useOrbitalWorker({
+    const { issData, issTrack, tiangongData, hubbleData, constellations } = useOrbitalWorker({
         stationsActive: layers.iss || layers.tiangong || showTicker,
         trackActive: layers.issTrack,
+        hubbleActive: layers.hubble,
         activeGroups
     });
 
@@ -117,6 +118,7 @@ function App() {
                     issData={issData}
                     issTrack={issTrack}
                     tiangongData={tiangongData}
+                    hubbleData={hubbleData}
                     constellations={constellations}
                     earthquakeData={earthquakeData}
                     volcanoData={volcanoData}
@@ -129,6 +131,7 @@ function App() {
                 moonData={moonData}
                 issData={issData}
                 tiangongData={tiangongData}
+                hubbleData={hubbleData}
                 flightMeta={flightMeta}
                 shipMeta={shipMeta}
             />

@@ -20,6 +20,9 @@ TLE_GROUP_URLS: dict[str, list[str]] = {
     "stations": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle",
     ],
+    "hubble": [
+        "https://celestrak.org/NORAD/elements/gp.php?CATNR=20580&FORMAT=tle",
+    ],
     "gps": [
         "https://celestrak.org/NORAD/elements/gp.php?GROUP=gps-ops&FORMAT=tle",
     ],
@@ -125,6 +128,29 @@ class TLEService:
                     logger.warning("Using bundled offline seed_stations.tle; upstream errors: %s", errors)
                     return {
                         "raw_tle": seed_text,
+                        "source": "seed_stations.tle",
+                        "fetched_at": datetime.now(UTC).isoformat(),
+                    }
+
+        if group == "hubble":
+            seed_path = self.data_dir / "seed_stations.tle"
+            if seed_path.exists():
+                seed_text = seed_path.read_text(encoding="utf-8").strip()
+                lines = [line.strip() for line in seed_text.splitlines() if line.strip()]
+                hubble_block: str | None = None
+                for idx in range(len(lines) - 2):
+                    is_hst = lines[idx].upper().startswith(("HST", "HUBBLE"))
+                    if is_hst and lines[idx + 1].startswith("1 20580"):
+                        hubble_block = "\n".join(lines[idx : idx + 3])
+                        break
+                candidate = hubble_block or seed_text
+                if candidate and parse_tle_text(candidate, self.ts):
+                    logger.warning(
+                        "Using bundled offline seed_stations.tle for hubble; upstream errors: %s",
+                        errors,
+                    )
+                    return {
+                        "raw_tle": candidate,
                         "source": "seed_stations.tle",
                         "fetched_at": datetime.now(UTC).isoformat(),
                     }

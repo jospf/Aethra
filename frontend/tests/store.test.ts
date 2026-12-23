@@ -70,6 +70,16 @@ describe('useDashboardStore', () => {
         expect(useDashboardStore.getState().layers.ships).toBe(true);
     });
 
+    it('defaults satFootprints on and hubble off and toggles both cleanly', () => {
+        expect(useDashboardStore.getState().layers.hubble).toBe(false);
+        expect(useDashboardStore.getState().layers.satFootprints).toBe(true);
+
+        useDashboardStore.getState().toggleLayer('hubble');
+        useDashboardStore.getState().toggleLayer('satFootprints');
+        expect(useDashboardStore.getState().layers.hubble).toBe(true);
+        expect(useDashboardStore.getState().layers.satFootprints).toBe(false);
+    });
+
     it('applies zero-touch URL query overrides', () => {
         useDashboardStore
             .getState()

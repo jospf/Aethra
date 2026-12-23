@@ -173,6 +173,46 @@ export function setupTiangongIcon(map: MapLibreMap): void {
     map.addImage('tiangong-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 1.5 });
 }
 
+export function setupHubbleIcon(map: MapLibreMap): void {
+    if (!isMapAlive(map) || map.hasImage('hubble-icon')) return;
+    const size = 28;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Twin solar wing panels
+    ctx.fillStyle = '#c084fc';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 0.8;
+    ctx.fillRect(1, 11, 8, 6);
+    ctx.strokeRect(1, 11, 8, 6);
+    ctx.fillRect(19, 11, 8, 6);
+    ctx.strokeRect(19, 11, 8, 6);
+
+    // Metallic optical tube
+    ctx.fillStyle = '#e2e8f0';
+    ctx.strokeStyle = '#7c3aed';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(10.5, 4, 7, 20, 2.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Aperture ring accent
+    ctx.fillStyle = '#7c3aed';
+    ctx.fillRect(11.5, 5.5, 5, 3);
+
+    // Crisp outer highlight dot on aft dome
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(14, 19.5, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    map.addImage('hubble-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 1.5 });
+}
+
 function loadImageIntoMap(map: MapLibreMap, imageName: string, url: string): Promise<boolean> {
     return new Promise((resolve) => {
         if (!isMapAlive(map) || map.hasImage(imageName)) {

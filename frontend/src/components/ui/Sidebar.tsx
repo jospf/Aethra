@@ -93,6 +93,7 @@ interface SidebarProps {
     moonData: MoonTelemetry | null;
     issData: OrbitalPosition | null;
     tiangongData: OrbitalPosition | null;
+    hubbleData: OrbitalPosition | null;
     flightMeta: FlightTrafficMetadata | null;
     shipMeta: ShipTrafficMetadata | null;
 }
@@ -113,6 +114,7 @@ export default function Sidebar({
     moonData,
     issData,
     tiangongData,
+    hubbleData,
     flightMeta,
     shipMeta
 }: SidebarProps) {
@@ -345,6 +347,32 @@ export default function Sidebar({
                                 />
                             )}
                         </div>
+
+                        <div className="space-y-1.5">
+                            <ToggleRow
+                                label="Hubble (HST)"
+                                subtitle={layers.hubble ? 'Hubble Space Telescope' : undefined}
+                                checked={layers.hubble}
+                                onToggle={() => toggleLayer('hubble')}
+                                activeColor="bg-violet-500"
+                            />
+                            {layers.hubble && hubbleData && (
+                                <LocateButton
+                                    label="Locate Hubble"
+                                    onClick={() =>
+                                        locate(hubbleData.latitude, hubbleData.longitude)
+                                    }
+                                />
+                            )}
+                        </div>
+
+                        <ToggleRow
+                            label="Ground Footprints"
+                            subtitle="Horizon visibility rings"
+                            checked={layers.satFootprints}
+                            onToggle={() => toggleLayer('satFootprints')}
+                            activeColor="bg-amber-500"
+                        />
                     </div>
 
                     <div className="mt-5 pt-5 border-t border-white/10">

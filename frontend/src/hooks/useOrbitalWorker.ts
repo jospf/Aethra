@@ -15,6 +15,7 @@ const TLE_REFRESH_MS = 30 * 60 * 1000;
 export interface OrbitalWorkerOptions {
     stationsActive?: boolean;
     trackActive?: boolean;
+    hubbleActive?: boolean;
     activeGroups?: SatelliteGroup[];
 }
 
@@ -22,6 +23,7 @@ export interface OrbitalWorkerState {
     issData: OrbitalPosition | null;
     issTrack: Feature<MultiLineString> | null;
     tiangongData: OrbitalPosition | null;
+    hubbleData: OrbitalPosition | null;
     constellations: ConstellationMap;
 }
 
@@ -33,6 +35,7 @@ export interface OrbitalWorkerState {
 export function useOrbitalWorker({
     stationsActive = false,
     trackActive = false,
+    hubbleActive = false,
     activeGroups = []
 }: OrbitalWorkerOptions = {}): OrbitalWorkerState {
     const workerRef = useRef<Worker | null>(null);
@@ -43,6 +46,7 @@ export function useOrbitalWorker({
         issData: null,
         issTrack: null,
         tiangongData: null,
+        hubbleData: null,
         constellations: {}
     });
 
@@ -76,6 +80,7 @@ export function useOrbitalWorker({
                 issData: msg.issData ?? prev.issData,
                 issTrack: msg.issTrack ?? prev.issTrack,
                 tiangongData: msg.tiangongData ?? prev.tiangongData,
+                hubbleData: msg.hubbleData ?? prev.hubbleData,
                 constellations: msg.constellations
                     ? { ...prev.constellations, ...msg.constellations }
                     : prev.constellations
@@ -104,11 +109,13 @@ export function useOrbitalWorker({
             type: 'SET_ACTIVE',
             stations: needStations,
             track: trackActive,
+            hubble: hubbleActive,
             groups
         });
 
         const needed: TleGroup[] = [];
         if (needStations) needed.push('stations');
+        if (hubbleActive) needed.push('hubble');
         for (const g of groups) needed.push(g);
 
         if (needed.length === 0) return;
@@ -146,13 +153,14 @@ export function useOrbitalWorker({
             controller.abort();
             clearInterval(interval);
         };
-    }, [stationsActive, trackActive, groupsKey, workerFailed]);
+    }, [stationsActive, trackActive, hubbleActive, groupsKey, workerFailed]);
 
     if (workerFailed) {
         return {
             issData: fallbackISS.issData,
             issTrack: fallbackISS.issTrack,
             tiangongData: null,
+            hubbleData: null,
             constellations: {}
         };
     }
