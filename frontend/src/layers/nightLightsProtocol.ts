@@ -8,6 +8,10 @@ const GRID_SIZE = 65;
 const TILE_SIZE = 256;
 const MAX_CACHE_ENTRIES = 160;
 
+export const BLACK_MARBLE_WMTS_BASE =
+    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8';
+export const BLACK_MARBLE_TILE_TEMPLATE = `${BLACK_MARBLE_WMTS_BASE}/{z}/{y}/{x}.png`;
+
 const DAY_SIN_ALT = Math.sin((1.5 * Math.PI) / 180);
 const NIGHT_SIN_ALT = Math.sin((-9.0 * Math.PI) / 180);
 
@@ -44,6 +48,15 @@ function lruSet(key: string, val: ArrayBuffer): void {
     tileCache.set(key, val);
 }
 
+/**
+ * Builds a NASA GIBS WMTS tile URL using `{TileMatrix}/{TileRow}/{TileCol}` (`{z}/{y}/{x}`) ordering.
+ */
+export function buildBlackMarbleTileUrl(z: number, x: number, y: number): string {
+    const worldTiles = 1 << z;
+    const wrappedX = ((x % worldTiles) + worldTiles) % worldTiles;
+    return `${BLACK_MARBLE_WMTS_BASE}/${z}/${y}/${wrappedX}.png`;
+}
+
 async function fetchRawBlackMarbleTile(
     z: number,
     x: number,
@@ -52,11 +65,11 @@ async function fetchRawBlackMarbleTile(
 ): Promise<ArrayBuffer> {
     const worldTiles = 1 << z;
     const wrappedX = ((x % worldTiles) + worldTiles) % worldTiles;
-    const key = `${z}/${wrappedX}/${y}`;
+    const key = `${z}/${y}/${wrappedX}`;
     const cached = lruGet(key);
     if (cached) return cached;
 
-    const url = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/${z}/${wrappedX}/${y}.png`;
+    const url = buildBlackMarbleTileUrl(z, x, y);
     const response = await fetch(url, { signal });
     if (!response.ok) {
         return TRANSPARENT_1X1_PNG;
@@ -66,7 +79,7 @@ async function fetchRawBlackMarbleTile(
     return buf;
 }
 
-function computeTileAlphaGrid(
+export function computeTileAlphaGrid(
     z: number,
     x: number,
     y: number,
@@ -187,6 +200,7 @@ export function getNightLightsTileTemplate(date: Date = new Date()): string {
 export function registerNightLightsProtocol(): void {
     if (isRegistered) return;
     isRegistered = true;
+    tileCache.clear();
 
     maplibregl.addProtocol(PROTOCOL_NAME, async (params, abortController) => {
         const match = params.url.match(

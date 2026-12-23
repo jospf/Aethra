@@ -1,9 +1,6 @@
 import type { MapLayerController } from '../types/telemetry';
 import { setLayerVisibility, setSourceTiles } from './icons';
-import { getNightLightsTileTemplate } from './nightLightsProtocol';
-
-const BLACK_MARBLE_URL =
-    'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png';
+import { BLACK_MARBLE_TILE_TEMPLATE, getNightLightsTileTemplate } from './nightLightsProtocol';
 
 let lastBucketTemplate = '';
 
@@ -13,7 +10,7 @@ export const cityLightsLayer: MapLayerController = {
         if (!map.getSource('city-lights')) {
             map.addSource('city-lights', {
                 type: 'raster',
-                tiles: [BLACK_MARBLE_URL],
+                tiles: [BLACK_MARBLE_TILE_TEMPLATE],
                 tileSize: 256,
                 maxzoom: 8,
                 attribution: 'NASA Earth Observatory'
