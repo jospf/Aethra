@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ class TLEService:
                     return {
                         "raw_tle": text,
                         "source": url,
-                        "fetched_at": datetime.now(timezone.utc).isoformat(),
+                        "fetched_at": datetime.now(UTC).isoformat(),
                     }
                 errors.append(f"{url}: empty or invalid TLE payload")
             except Exception as exc:
@@ -113,7 +113,7 @@ class TLEService:
                     return {
                         "raw_tle": raw_tle,
                         "source": WHERETHEISS_ISS_TLE_URL,
-                        "fetched_at": datetime.now(timezone.utc).isoformat(),
+                        "fetched_at": datetime.now(UTC).isoformat(),
                     }
             except Exception as exc:
                 errors.append(f"{WHERETHEISS_ISS_TLE_URL}: {exc}")
@@ -126,7 +126,7 @@ class TLEService:
                     return {
                         "raw_tle": seed_text,
                         "source": "seed_stations.tle",
-                        "fetched_at": datetime.now(timezone.utc).isoformat(),
+                        "fetched_at": datetime.now(UTC).isoformat(),
                     }
 
         raise RuntimeError(f"Unable to fetch TLE group '{group}': {'; '.join(errors)}")
@@ -147,7 +147,7 @@ class TLEService:
             "group": group,
             "count": len(satellites),
             "source": payload.get("source", "unknown"),
-            "fetched_at": payload.get("fetched_at", datetime.now(timezone.utc).isoformat()),
+            "fetched_at": payload.get("fetched_at", datetime.now(UTC).isoformat()),
             "raw_tle": payload["raw_tle"],
         }
 
@@ -182,7 +182,7 @@ class TLEService:
 
     async def get_iss_position(self) -> dict[str, Any]:
         iss, source = await self._get_iss()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         t = self.ts.from_datetime(now)
 
         geocentric = iss.at(t)
@@ -202,7 +202,7 @@ class TLEService:
 
     async def get_iss_track(self) -> dict[str, Any]:
         iss, _ = await self._get_iss()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         times = [now + timedelta(minutes=offset_min) for offset_min in range(-45, 48)]
         t_arr = self.ts.from_datetimes(times)
 
@@ -214,7 +214,7 @@ class TLEService:
         segments: list[list[list[float]]] = []
         current_segment: list[list[float]] = []
 
-        for lon, lat in zip(lons, lats):
+        for lon, lat in zip(lons, lats, strict=True):
             lon_f = float(lon)
             lat_f = float(lat)
             if not (np.isfinite(lon_f) and np.isfinite(lat_f)):
@@ -257,7 +257,7 @@ class TLEService:
             disk_filename=f"tle_{group}.json",
         )
         satellites = self._get_parsed_satellites(group, payload)
-        t = self.ts.from_datetime(datetime.now(timezone.utc))
+        t = self.ts.from_datetime(datetime.now(UTC))
 
         features: list[dict[str, Any]] = []
         for sat in satellites:

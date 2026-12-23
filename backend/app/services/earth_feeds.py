@@ -6,7 +6,7 @@ import asyncio
 import copy
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -130,7 +130,7 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
             "solar_flare_class": solar_flare_class,
             "geomagnetic_storm_level": _storm_level_for_kp(kp_index),
             "is_simulated": False,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
             "sources": sources,
         }
 
@@ -151,7 +151,7 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
             "solar_flare_class": None,
             "geomagnetic_storm_level": "Nominal",
             "is_simulated": True,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
             "sources": {
                 "kp": False,
                 "solar_wind": False,

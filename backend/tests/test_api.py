@@ -40,7 +40,10 @@ def _mock_transport(request: httpx.Request) -> httpx.Response:
     if "celestrak.org" in url:
         return httpx.Response(200, text=SAMPLE_ISS_TLE)
     if "planetary_k_index_1m.json" in url:
-        return httpx.Response(200, json=[{"time_tag": "2026-12-22T21:44:00", "kp_index": 3, "estimated_kp": 3.33}])
+        return httpx.Response(
+            200,
+            json=[{"time_tag": "2026-12-22T21:44:00", "kp_index": 3, "estimated_kp": 3.33}],
+        )
     if "solar-wind-speed.json" in url:
         return httpx.Response(200, json=[{"proton_speed": 412, "time_tag": "2026-12-22T21:43:00Z"}])
     if "solar-wind-mag-field.json" in url:

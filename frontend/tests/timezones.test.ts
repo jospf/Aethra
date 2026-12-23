@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+import {
+    AVAILABLE_TIMEZONES,
+    computeMeridianOffsetHours,
+    getMilitaryLetter
+} from '../src/utils/timezones';
+
+describe('timezones utilities', () => {
+    it('exports valid IANA timezone entries', () => {
+        expect(AVAILABLE_TIMEZONES.length).toBeGreaterThanOrEqual(6);
+        for (const tz of AVAILABLE_TIMEZONES) {
+            expect(tz.tz.length).toBeGreaterThan(0);
+            expect(tz.label.length).toBeGreaterThan(0);
+        }
+    });
+
+    it('wraps arbitrary meridian indices into [-12, +11]', () => {
+        expect(computeMeridianOffsetHours(0)).toBe(0);
+        expect(computeMeridianOffsetHours(11)).toBe(11);
+        expect(computeMeridianOffsetHours(12)).toBe(-12);
+        expect(computeMeridianOffsetHours(-12)).toBe(-12);
+        expect(computeMeridianOffsetHours(24)).toBe(0);
+        expect(computeMeridianOffsetHours(-25)).toBe(-1);
+    });
+
+    it('maps UTC offsets to NATO/military letters skipping J', () => {
+        expect(getMilitaryLetter(0)).toBe('Z');
+        expect(getMilitaryLetter(1)).toBe('A');
+        expect(getMilitaryLetter(9)).toBe('I');
+        expect(getMilitaryLetter(10)).toBe('K');
+        expect(getMilitaryLetter(12)).toBe('M');
+        expect(getMilitaryLetter(-1)).toBe('N');
+        expect(getMilitaryLetter(-12)).toBe('Y');
+
+        for (let offset = -12; offset <= 12; offset++) {
+            expect(getMilitaryLetter(offset)).not.toBe('J');
+        }
+    });
+});

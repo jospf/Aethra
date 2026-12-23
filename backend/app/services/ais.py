@@ -111,7 +111,8 @@ class AISStreamManager:
                     logger.info("Connected to AisStream.io WebSocket")
 
                     async for message_json in websocket:
-                        if self._stopping or (time.monotonic() - self._last_demand) > AIS_IDLE_TIMEOUT_SECONDS:
+                        idle = (time.monotonic() - self._last_demand) > AIS_IDLE_TIMEOUT_SECONDS
+                        if self._stopping or idle:
                             break
                         self._handle_message(message_json)
             except asyncio.CancelledError:

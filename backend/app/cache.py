@@ -8,10 +8,11 @@ import logging
 import os
 import tempfile
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ class TTLCache:
         for key, entry in self._entries.items():
             stats[key] = {
                 "status": entry.status,
-                "updated_at": datetime.fromtimestamp(entry.updated_at, tz=timezone.utc).isoformat(),
+                "updated_at": datetime.fromtimestamp(entry.updated_at, tz=UTC).isoformat(),
                 "age_seconds": round(max(0.0, now - entry.updated_at), 1),
                 "ttl_remaining_seconds": round(max(0.0, entry.expires_at - now), 1),
                 "last_error": entry.last_error,

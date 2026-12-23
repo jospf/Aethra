@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { DEFAULT_LAYERS, useDashboardStore } from '../src/store/useDashboardStore';
+
+describe('useDashboardStore', () => {
+    beforeEach(() => {
+        useDashboardStore.setState({
+            mapStyle: 'satellite',
+            projection: 'mercator',
+            dayNightMode: false,
+            tvMode: false,
+            showTicker: true,
+            showTimezones: false,
+            showDateLine: true,
+            layers: { ...DEFAULT_LAYERS },
+            clockSettings: {
+                showStardate: true,
+                use24Hour: false,
+                activeTimezones: ['UTC', 'America/New_York']
+            },
+            focusLocation: null
+        });
+    });
+
+    it('updates valid styles and toggles projection', () => {
+        useDashboardStore.getState().setMapStyle('dark');
+        expect(useDashboardStore.getState().mapStyle).toBe('dark');
+
+        useDashboardStore.getState().toggleProjection();
+        expect(useDashboardStore.getState().projection).toBe('globe');
+        useDashboardStore.getState().toggleProjection();
+        expect(useDashboardStore.getState().projection).toBe('mercator');
+    });
+
+    it('auto-enables issTrack when enabling iss', () => {
+        expect(useDashboardStore.getState().layers.iss).toBe(false);
+        expect(useDashboardStore.getState().layers.issTrack).toBe(false);
+
+        useDashboardStore.getState().toggleLayer('iss');
+        expect(useDashboardStore.getState().layers.iss).toBe(true);
+        expect(useDashboardStore.getState().layers.issTrack).toBe(true);
+    });
+
+    it('syncs night and cityLights when enabling dayNightMode', () => {
+        useDashboardStore.setState({
+            layers: { ...DEFAULT_LAYERS, night: false, cityLights: false }
+        });
+        useDashboardStore.getState().toggleDayNightMode();
+        const state = useDashboardStore.getState();
+        expect(state.dayNightMode).toBe(true);
+        expect(state.layers.night).toBe(true);
+        expect(state.layers.cityLights).toBe(true);
+    });
+
+    it('toggles active timezones cleanly', () => {
+        useDashboardStore.getState().toggleTimezone('Europe/London');
+        expect(useDashboardStore.getState().clockSettings.activeTimezones).toContain(
+            'Europe/London'
+        );
+        useDashboardStore.getState().toggleTimezone('UTC');
+        expect(useDashboardStore.getState().clockSettings.activeTimezones).not.toContain('UTC');
+    });
+
+    it('applies zero-touch URL query overrides', () => {
+        useDashboardStore
+            .getState()
+            .applyUrlOverrides(
+                '?style=grey&globe=1&daynight=1&tv=1&ticker=0&tzgrid=1&idl=0&layers=iss,sun&tz=UTC,Asia/Tokyo'
+            );
+
+        const state = useDashboardStore.getState();
+        expect(state.mapStyle).toBe('grey');
+        expect(state.projection).toBe('globe');
+        expect(state.dayNightMode).toBe(true);
+        expect(state.tvMode).toBe(true);
+        expect(state.showTicker).toBe(false);
+        expect(state.showTimezones).toBe(true);
+        expect(state.showDateLine).toBe(false);
+        expect(state.layers.iss).toBe(true);
+        expect(state.layers.sun).toBe(true);
+        expect(state.layers.night).toBe(true);
+        expect(state.layers.cityLights).toBe(true);
+        expect(state.layers.cables).toBe(false);
+        expect(state.clockSettings.activeTimezones).toEqual(['UTC', 'Asia/Tokyo']);
+    });
+});

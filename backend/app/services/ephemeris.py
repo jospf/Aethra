@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +34,7 @@ class EphemerisService:
         self.moon = self.ephemeris["moon"]
 
     def get_moon_telemetry(self) -> dict[str, Any]:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         t = self.ts.from_datetime(now)
 
         earth_at = self.earth.at(t)

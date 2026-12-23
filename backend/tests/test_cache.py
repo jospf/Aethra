@@ -57,7 +57,13 @@ async def test_ttl_cache_stale_if_error(tmp_path: Path) -> None:
 
     await asyncio.sleep(0.02)
 
-    fallback = await cache.get_or_fetch("feed", 0.01, failing_fetcher, stale_if_error=True, disk_filename="feed.json")
+    fallback = await cache.get_or_fetch(
+        "feed",
+        0.01,
+        failing_fetcher,
+        stale_if_error=True,
+        disk_filename="feed.json",
+    )
     assert fallback == {"value": "initial"}
 
     stats = cache.get_stats()

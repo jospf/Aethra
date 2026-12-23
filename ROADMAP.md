@@ -84,9 +84,9 @@ This document records the codebase audit, tech-stack decisions, phased refactori
 - [x] Move orbital propagation for ISS, Tiangong, GPS, Iridium, and Starlink into a client-side **`satellite.js` Web Worker** fed by `/api/tle/{group}`.
 
 ### Phase 3: TypeScript, Testing & CI Hardening
-- [ ] Migrate utils, API types, store, hooks, and components incrementally to TypeScript.
-- [ ] Add `vitest` tests for terminator geometry, timezone clocks, stardate math, and Zustand store slices.
-- [ ] Add `ruff`, `pytest`, `eslint`, `tsc --noEmit`, and `vite build` gates to `.github/workflows/deploy.yml` before pushing multi-arch GHCR images.
+- [x] Migrate utils, API types, store, hooks, and components incrementally to TypeScript.
+- [x] Add `vitest` tests for terminator geometry, timezone clocks, stardate math, and Zustand store slices.
+- [x] Add `ruff`, `pytest`, `eslint`, `tsc --noEmit`, and `vite build` gates to `.github/workflows/deploy.yml` before pushing multi-arch GHCR images.
 
 ---
 

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timezone
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
@@ -113,7 +114,7 @@ async def telemetry_stream(request: Request) -> StreamingResponse:
             ais_status = request.app.state.ais.get_status()
 
             snapshot = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "iss": iss_payload,
                 "space_weather": space_weather,
                 "ais": ais_status,
