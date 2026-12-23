@@ -210,19 +210,3 @@ export function loadISSImage(map: MapLibreMap): Promise<boolean> {
 export function loadSunImage(map: MapLibreMap): Promise<boolean> {
     return loadImageIntoMap(map, 'sun-icon', '/assets/sun.png?v=2');
 }
-
-export function loadMoonImages(map: MapLibreMap): Promise<boolean[]> {
-    const phases = [
-        'moon-new-moon',
-        'moon-waxing-crescent',
-        'moon-first-quarter',
-        'moon-waxing-gibbous',
-        'moon-full-moon',
-        'moon-waning-gibbous',
-        'moon-last-quarter',
-        'moon-waning-crescent'
-    ];
-    return Promise.all(
-        phases.map((phase) => loadImageIntoMap(map, phase, `/assets/moon_phases/${phase}.png?v=2`))
-    );
-}

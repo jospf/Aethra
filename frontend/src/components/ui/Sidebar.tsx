@@ -288,7 +288,7 @@ export default function Sidebar({
                                 label="Moon Phase"
                                 subtitle={
                                     moonData
-                                        ? moonData.phase_name.replace('moon-', '').replace(/-/g, ' ')
+                                        ? `${moonData.phase_name.replace(/^moon-/, '').replace(/-/g, ' ')} • ${Math.round(moonData.illumination * 100)}%`
                                         : undefined
                                 }
                                 checked={layers.moon}

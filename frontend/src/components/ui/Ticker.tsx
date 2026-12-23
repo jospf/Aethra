@@ -64,9 +64,21 @@ export default function Ticker({
         }
 
         if (moonData) {
+            const moonEmojis: Record<string, string> = {
+                'moon-new-moon': '🌑',
+                'moon-waxing-crescent': '🌒',
+                'moon-first-quarter': '🌓',
+                'moon-waxing-gibbous': '🌔',
+                'moon-full-moon': '🌕',
+                'moon-waning-gibbous': '🌖',
+                'moon-last-quarter': '🌗',
+                'moon-waning-crescent': '🌘'
+            };
+            const emoji = moonEmojis[moonData.phase_name] ?? '🌕';
+            const phaseLabel = moonData.phase_name.replace(/^moon-/, '').replace(/-/g, ' ').toUpperCase();
             items.push(
                 <span key="moon" className="text-gray-300 mx-8">
-                    🌕 Moon Phase: {moonData.phase_name.replace(/-/g, ' ').toUpperCase()} (
+                    {emoji} Moon Phase: {phaseLabel} (
                     {Math.round(moonData.illumination * 100)}% Illumination)
                 </span>
             );
