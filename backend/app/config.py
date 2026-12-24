@@ -23,6 +23,8 @@ USER_AGENT = f"Aethra/{APP_VERSION} (+https://github.com/jospf/Aethra)"
 # Upstream cache TTLs (seconds)
 TLE_TTL = 21600                 # 6 hours (CelesTrak rate-limit friendly)
 VOLCANOES_TTL = 1800            # 30 minutes
+WILDFIRES_TTL = 900             # 15 minutes
+SOLAR_DISK_TTL = 600            # 10 minutes
 AURORA_TTL = 600                # 10 minutes
 WEATHER_TTL = 300               # 5 minutes
 EARTHQUAKES_TTL = 180           # 3 minutes

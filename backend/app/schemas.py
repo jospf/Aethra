@@ -59,10 +59,14 @@ class SpaceWeatherResponse(BaseModel):
     bt: float | None = None
     bz_gsm: float | None = None
     solar_flare_class: str | None = None
+    xray_flux: float | None = None
     geomagnetic_storm_level: str
     is_simulated: bool = False
     updated_at: str
     sources: dict[str, bool] = Field(default_factory=dict)
+    kp_history: list[dict[str, Any]] = Field(default_factory=list)
+    xray_history: list[dict[str, Any]] = Field(default_factory=list)
+    solar_disk_urls: dict[str, str] = Field(default_factory=dict)
 
 
 class RadarFrame(BaseModel):

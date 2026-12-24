@@ -33,9 +33,11 @@ export const DEFAULT_LAYERS: LayerVisibilityState = {
     iridium: false,
     starlink: false,
     precipitation: false,
+    cloudCover: false,
     aurora: false,
     earthquakes: false,
     volcanoes: false,
+    wildfires: false,
     ships: false,
     flights: false,
     cables: false
@@ -97,6 +99,7 @@ export interface DashboardState {
     dayNightMode: boolean;
     tvMode: boolean;
     showTicker: boolean;
+    showSpaceWeather: boolean;
     showTimezones: boolean;
     showDateLine: boolean;
     layers: LayerVisibilityState;
@@ -113,6 +116,8 @@ export interface DashboardActions {
     toggleDayNightMode: () => void;
     toggleTvMode: () => void;
     toggleTicker: () => void;
+    toggleSpaceWeather: () => void;
+    setShowSpaceWeather: (open: boolean) => void;
     toggleTimezones: () => void;
     toggleDateLine: () => void;
     toggleClockSetting: (key: 'showStardate' | 'use24Hour') => void;
@@ -130,6 +135,7 @@ type PersistedDashboardSlice = Pick<
     | 'dayNightMode'
     | 'tvMode'
     | 'showTicker'
+    | 'showSpaceWeather'
     | 'showTimezones'
     | 'showDateLine'
     | 'layers'
@@ -144,6 +150,7 @@ export const useDashboardStore = create<DashboardStore>()(
             dayNightMode: false,
             tvMode: detectInitialTvMode(),
             showTicker: true,
+            showSpaceWeather: false,
             showTimezones: false,
             showDateLine: true,
             layers: { ...DEFAULT_LAYERS },
@@ -216,6 +223,9 @@ export const useDashboardStore = create<DashboardStore>()(
                 }),
 
             toggleTicker: () => set((state) => ({ showTicker: !state.showTicker })),
+            toggleSpaceWeather: () =>
+                set((state) => ({ showSpaceWeather: !state.showSpaceWeather })),
+            setShowSpaceWeather: (open) => set({ showSpaceWeather: Boolean(open) }),
             toggleTimezones: () => set((state) => ({ showTimezones: !state.showTimezones })),
             toggleDateLine: () => set((state) => ({ showDateLine: !state.showDateLine })),
 
@@ -274,6 +284,11 @@ export const useDashboardStore = create<DashboardStore>()(
                 const ticker = parseBoolParam(params.get('ticker'));
                 if (ticker !== null) {
                     patch.showTicker = ticker;
+                }
+
+                const spaceweather = parseBoolParam(params.get('spaceweather'));
+                if (spaceweather !== null) {
+                    patch.showSpaceWeather = spaceweather;
                 }
 
                 const tzgrid = parseBoolParam(params.get('tzgrid'));
@@ -347,6 +362,7 @@ export const useDashboardStore = create<DashboardStore>()(
                 dayNightMode: state.dayNightMode,
                 tvMode: state.tvMode,
                 showTicker: state.showTicker,
+                showSpaceWeather: state.showSpaceWeather,
                 showTimezones: state.showTimezones,
                 showDateLine: state.showDateLine,
                 layers: state.layers,

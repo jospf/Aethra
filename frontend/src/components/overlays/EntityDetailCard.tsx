@@ -574,6 +574,69 @@ export default function EntityDetailCard({ entity, onClose, onLocate }: EntityDe
         );
     }
 
+    if (entity.kind === 'wildfire') {
+        const wf = entity.properties;
+        const obsMs = wf.date ? Date.parse(wf.date) : NaN;
+        const areaText =
+            wf.magnitude_value != null
+                ? `${Math.round(wf.magnitude_value).toLocaleString()} ${wf.magnitude_unit || 'acres'}`
+                : 'Active hotspot';
+
+        return (
+            <div className="absolute bottom-28 left-5 z-20 w-80 max-w-[calc(100vw-2.5rem)] bg-slate-950/90 backdrop-blur-xl border border-orange-500/40 rounded-xl shadow-[0_0_24px_rgba(234,88,12,0.25)] p-4 pointer-events-auto text-gray-200">
+                <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                        <div className="text-sm font-mono font-bold text-orange-300 leading-snug">
+                            {wf.title}
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1">
+                            <span className="text-[0.58rem] uppercase tracking-wider px-1.5 py-0.5 rounded border bg-orange-500/20 border-orange-400/50 text-orange-200">
+                                Active Wildfire
+                            </span>
+                            {wf.source_id && (
+                                <span className="text-[0.6rem] text-gray-400 font-mono uppercase">
+                                    {wf.source_id}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Close wildfire details"
+                        onClick={onClose}
+                        className="text-gray-500 hover:text-white text-sm leading-none p-1 shrink-0"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Burned Area
+                        </div>
+                        <div className="text-white font-semibold truncate">{areaText}</div>
+                    </div>
+                    <div className="bg-slate-900/70 rounded-lg p-2 border border-white/5">
+                        <div className="text-[0.58rem] text-gray-500 uppercase tracking-widest">
+                            Reported
+                        </div>
+                        <div className="text-white font-semibold">
+                            {Number.isFinite(obsMs) ? formatRelativeAge(obsMs) : '—'}
+                        </div>
+                        {Number.isFinite(obsMs) && (
+                            <div className="text-[0.58rem] text-gray-400">
+                                {formatUtcTime(obsMs)}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+                {renderFooter(wf.source_url ? { href: wf.source_url, label: 'Incident' } : undefined)}
+            </div>
+        );
+    }
+
     const c = entity.properties;
     const shownLandings = c.landing_points.slice(0, 4);
     const extraLandings = Math.max(0, c.landing_points.length - shownLandings.length);

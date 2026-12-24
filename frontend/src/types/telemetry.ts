@@ -20,9 +20,11 @@ export interface LayerVisibilityState {
     iridium: boolean;
     starlink: boolean;
     precipitation: boolean;
+    cloudCover: boolean;
     aurora: boolean;
     earthquakes: boolean;
     volcanoes: boolean;
+    wildfires: boolean;
     ships: boolean;
     flights: boolean;
     cables: boolean;
@@ -77,14 +79,29 @@ export interface TlePayload {
 
 export type ConstellationMap = Partial<Record<SatelliteGroup, FeatureCollection<Point>>>;
 
+export interface KpHistoryPoint {
+    time_tag: string;
+    kp: number;
+}
+
+export interface XrayHistoryPoint {
+    time_tag: string;
+    flux: number;
+}
+
 export interface SpaceWeatherState {
     kpIndex: number | null;
     solarWindSpeed: number | null;
     bt: number | null;
     bzGsm: number | null;
     solarFlare: string | null;
+    xrayFlux: number | null;
     geomagneticStormLevel: string;
     isSimulated: boolean;
+    kpHistory: KpHistoryPoint[];
+    xrayHistory: XrayHistoryPoint[];
+    solarDiskUrls: { '193'?: string; '304'?: string };
+    updatedAt: string | null;
     loading: boolean;
     error: string | null;
 }
@@ -160,10 +177,12 @@ export interface MapLayerData {
     twilightCollection?: FeatureCollection<Polygon, TwilightFeatureProperties> | null;
     subsolarPoint?: SubsolarPoint | null;
     radarPath?: string | null;
+    activeRadarPath?: string | null;
     radarHost?: string | null;
     auroraData?: FeatureCollection | null;
     earthquakeData?: FeatureCollection | null;
     volcanoData?: FeatureCollection | null;
+    wildfireData?: FeatureCollection | null;
     shipData?: FeatureCollection | null;
     flightData?: FeatureCollection | null;
     moonData?: MoonTelemetry | null;
@@ -283,12 +302,23 @@ export interface CableFeatureProperties {
     landing_points: string[];
 }
 
+export interface WildfireFeatureProperties {
+    id: string;
+    title: string;
+    date: string | null;
+    magnitude_value: number | null;
+    magnitude_unit: string | null;
+    source_id: string | null;
+    source_url: string | null;
+}
+
 export type SelectedMapEntity =
     | { kind: 'flight'; coordinates: [number, number]; properties: FlightProperties }
     | { kind: 'ship'; coordinates: [number, number]; properties: ShipProperties }
     | { kind: 'satellite'; coordinates: [number, number]; properties: SatelliteFeatureProperties }
     | { kind: 'earthquake'; coordinates: [number, number]; properties: EarthquakeFeatureProperties }
     | { kind: 'volcano'; coordinates: [number, number]; properties: VolcanoFeatureProperties }
+    | { kind: 'wildfire'; coordinates: [number, number]; properties: WildfireFeatureProperties }
     | { kind: 'cable'; coordinates: [number, number]; properties: CableFeatureProperties };
 
 export type SelectedTrafficEntity = SelectedMapEntity;

@@ -1,13 +1,13 @@
 import type { FeatureCollection } from 'geojson';
 import React, { useMemo, type ReactNode } from 'react';
-import { useSpaceWeather } from '../../hooks/useSpaceWeather';
-import type { MoonTelemetry, OrbitalPosition } from '../../types/telemetry';
+import type { MoonTelemetry, OrbitalPosition, SpaceWeatherState } from '../../types/telemetry';
 
 interface TickerProps {
     earthquakeData: FeatureCollection | null;
     volcanoData: FeatureCollection | null;
     moonData: MoonTelemetry | null;
     issData: OrbitalPosition | null;
+    spaceWeather: SpaceWeatherState;
     enabled?: boolean;
 }
 
@@ -16,9 +16,8 @@ export default function Ticker({
     volcanoData,
     moonData,
     issData,
-    enabled = true
+    spaceWeather
 }: TickerProps) {
-    const spaceWeather = useSpaceWeather(enabled);
 
     const tickerItems = useMemo(() => {
         const items: ReactNode[] = [];

@@ -20,22 +20,45 @@ from app.config import (
     FLIGHTS_TTL,
     OPENSKY_PASSWORD,
     OPENSKY_USERNAME,
+    SOLAR_DISK_TTL,
     SPACE_WEATHER_TTL,
     VOLCANOES_TTL,
     WEATHER_TTL,
+    WILDFIRES_TTL,
 )
 
 logger = logging.getLogger(__name__)
 
 NOAA_KP_URL = "https://services.swpc.noaa.gov/json/planetary_k_index_1m.json"
+NOAA_KP_3H_URL = "https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json"
 NOAA_WIND_SPEED_URL = "https://services.swpc.noaa.gov/products/summary/solar-wind-speed.json"
 NOAA_MAG_FIELD_URL = "https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json"
 NOAA_XRAY_FLARES_URL = "https://services.swpc.noaa.gov/json/goes/primary/xray-flares-latest.json"
+NOAA_XRAY_6H_URL = "https://services.swpc.noaa.gov/json/goes/primary/xrays-6-hour.json"
 NOAA_AURORA_URL = "https://services.swpc.noaa.gov/json/ovation_aurora_latest.json"
 USGS_EARTHQUAKES_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson"
 GVP_VOLCANO_RSS_URL = "https://volcano.si.edu/news/WeeklyVolcanoRSS.xml"
+NASA_EONET_WILDFIRES_URL = (
+    "https://eonet.gsfc.nasa.gov/api/v3/events?category=wildfires&status=open&limit=250"
+)
 RAINVIEWER_MAPS_URL = "https://api.rainviewer.com/public/weather-maps.json"
 OPENSKY_STATES_URL = "https://opensky-network.org/api/states/all"
+
+SOLAR_DISK_CHANNELS: dict[str, list[str]] = {
+    "193": [
+        "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0193.jpg",
+        "https://services.swpc.noaa.gov/images/animations/suvi/primary/195/latest.png",
+    ],
+    "304": [
+        "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0304.jpg",
+        "https://services.swpc.noaa.gov/images/animations/suvi/primary/304/latest.png",
+    ],
+}
+
+SOLAR_DISK_API_URLS: dict[str, str] = {
+    "193": "/api/space-weather/solar-disk?channel=193",
+    "304": "/api/space-weather/solar-disk?channel=304",
+}
 
 
 def _storm_level_for_kp(kp_index: float) -> str:
@@ -66,13 +89,62 @@ async def _fetch_json(client: httpx.AsyncClient, url: str) -> Any:
     return resp.json()
 
 
+def _parse_kp_history(payload: Any) -> list[dict[str, Any]]:
+    if not isinstance(payload, list):
+        return []
+    entries: list[dict[str, Any]] = []
+    for item in payload:
+        if isinstance(item, dict):
+            raw_kp = item.get("Kp") if item.get("Kp") is not None else item.get("kp_index")
+            time_tag = item.get("time_tag")
+            if raw_kp is None or not time_tag:
+                continue
+            try:
+                entries.append({"time_tag": str(time_tag), "kp": round(float(raw_kp), 2)})
+            except (TypeError, ValueError):
+                continue
+        elif isinstance(item, list) and len(item) >= 2 and item[0] != "time_tag":
+            try:
+                entries.append({"time_tag": str(item[0]), "kp": round(float(item[1]), 2)})
+            except (TypeError, ValueError):
+                continue
+    return entries[-8:]
+
+
+def _parse_xray_history(payload: Any, max_points: int = 24) -> list[dict[str, Any]]:
+    if not isinstance(payload, list):
+        return []
+    long_band: list[dict[str, Any]] = []
+    for item in payload:
+        if not isinstance(item, dict) or item.get("energy") != "0.1-0.8nm":
+            continue
+        raw_flux = item.get("flux")
+        time_tag = item.get("time_tag")
+        if raw_flux is None or not time_tag:
+            continue
+        try:
+            flux_val = float(raw_flux)
+        except (TypeError, ValueError):
+            continue
+        if flux_val > 0:
+            long_band.append({"time_tag": str(time_tag), "flux": flux_val})
+
+    if len(long_band) <= max_points:
+        return long_band
+
+    step = (len(long_band) - 1) / (max_points - 1)
+    return [long_band[round(i * step)] for i in range(max_points)]
+
+
 async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[str, Any]:
     async def _fetch() -> dict[str, Any]:
-        kp_res, wind_res, mag_res, flare_res = await asyncio.gather(
+        kp_res, wind_res, mag_res, flare_res, kp_3h_res, xray_6h_res = await asyncio.gather(
             _fetch_json(client, NOAA_KP_URL),
             _fetch_json(client, NOAA_WIND_SPEED_URL),
             _fetch_json(client, NOAA_MAG_FIELD_URL),
             _fetch_json(client, NOAA_XRAY_FLARES_URL),
+            _fetch_json(client, NOAA_KP_3H_URL),
+            _fetch_json(client, NOAA_XRAY_6H_URL),
             return_exceptions=True,
         )
 
@@ -81,6 +153,8 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
             "solar_wind": not isinstance(wind_res, Exception),
             "mag_field": not isinstance(mag_res, Exception),
             "xray_flare": not isinstance(flare_res, Exception),
+            "kp_history": not isinstance(kp_3h_res, Exception),
+            "xray_history": not isinstance(xray_6h_res, Exception),
         }
 
         kp_index: float | None = None
@@ -94,6 +168,10 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
                 if raw_kp is not None:
                     kp_index = round(float(raw_kp), 2)
                     break
+
+        kp_history = _parse_kp_history(kp_3h_res) if sources["kp_history"] else []
+        if kp_index is None and kp_history:
+            kp_index = kp_history[-1]["kp"]
 
         solar_wind_speed: float | None = None
         if sources["solar_wind"]:
@@ -119,6 +197,9 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
                 if flare_val:
                     solar_flare_class = str(flare_val).strip()
 
+        xray_history = _parse_xray_history(xray_6h_res) if sources["xray_history"] else []
+        xray_flux = xray_history[-1]["flux"] if xray_history else None
+
         if not any(sources.values()) or kp_index is None:
             raise RuntimeError("No live NOAA space weather telemetry available")
 
@@ -128,10 +209,14 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
             "bt": bt,
             "bz_gsm": bz_gsm,
             "solar_flare_class": solar_flare_class,
+            "xray_flux": xray_flux,
             "geomagnetic_storm_level": _storm_level_for_kp(kp_index),
             "is_simulated": False,
             "updated_at": datetime.now(UTC).isoformat(),
             "sources": sources,
+            "kp_history": kp_history,
+            "xray_history": xray_history,
+            "solar_disk_urls": dict(SOLAR_DISK_API_URLS),
         }
 
     try:
@@ -149,6 +234,7 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
             "bt": None,
             "bz_gsm": None,
             "solar_flare_class": None,
+            "xray_flux": None,
             "geomagnetic_storm_level": "Nominal",
             "is_simulated": True,
             "updated_at": datetime.now(UTC).isoformat(),
@@ -157,8 +243,136 @@ async def get_space_weather(client: httpx.AsyncClient, cache: TTLCache) -> dict[
                 "solar_wind": False,
                 "mag_field": False,
                 "xray_flare": False,
+                "kp_history": False,
+                "xray_history": False,
+            },
+            "kp_history": [],
+            "xray_history": [],
+            "solar_disk_urls": dict(SOLAR_DISK_API_URLS),
+        }
+
+
+async def get_solar_disk_image(
+    client: httpx.AsyncClient,
+    cache: TTLCache,
+    channel: str = "193",
+) -> tuple[bytes, str]:
+    normalized = channel if channel in SOLAR_DISK_CHANNELS else "193"
+    urls = SOLAR_DISK_CHANNELS[normalized]
+
+    async def _fetch() -> dict[str, Any]:
+        errors: list[str] = []
+        for url in urls:
+            try:
+                resp = await client.get(url)
+                resp.raise_for_status()
+                if resp.content:
+                    media_type = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+                    return {"content": resp.content, "media_type": media_type}
+            except Exception as exc:
+                errors.append(f"{url}: {exc}")
+        raise RuntimeError(f"Unable to fetch solar disk channel '{normalized}': {'; '.join(errors)}")
+
+    result = await cache.get_or_fetch(
+        f"solar_disk_{normalized}",
+        SOLAR_DISK_TTL,
+        _fetch,
+        stale_if_error=True,
+    )
+    return result["content"], result["media_type"]
+
+
+def _extract_eonet_point(geom: dict[str, Any]) -> tuple[float, float] | None:
+    gtype = geom.get("type")
+    coords = geom.get("coordinates")
+    if gtype == "Point" and isinstance(coords, list) and len(coords) >= 2:
+        try:
+            lon, lat = float(coords[0]), float(coords[1])
+            if -180 <= lon <= 180 and -90 <= lat <= 90:
+                return lon, lat
+        except (TypeError, ValueError):
+            return None
+    if gtype == "Polygon" and isinstance(coords, list) and coords and isinstance(coords[0], list):
+        ring = coords[0]
+        pts: list[tuple[float, float]] = []
+        for pt in ring:
+            if isinstance(pt, list) and len(pt) >= 2:
+                try:
+                    pts.append((float(pt[0]), float(pt[1])))
+                except (TypeError, ValueError):
+                    continue
+        if pts:
+            lon = sum(p[0] for p in pts) / len(pts)
+            lat = sum(p[1] for p in pts) / len(pts)
+            if -180 <= lon <= 180 and -90 <= lat <= 90:
+                return round(lon, 4), round(lat, 4)
+    return None
+
+
+async def get_wildfires(client: httpx.AsyncClient, cache: TTLCache) -> dict[str, Any]:
+    async def _fetch() -> dict[str, Any]:
+        # NASA EONET returns JSON even though its Content-Type header can report application/rss+xml.
+        resp = await client.get(NASA_EONET_WILDFIRES_URL)
+        resp.raise_for_status()
+        data = resp.json()
+        events = data.get("events", []) if isinstance(data, dict) else []
+
+        features: list[dict[str, Any]] = []
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            geoms = event.get("geometry") or []
+            if not isinstance(geoms, list) or not geoms:
+                continue
+            latest = geoms[-1]
+            if not isinstance(latest, dict):
+                continue
+            pt = _extract_eonet_point(latest)
+            if pt is None:
+                continue
+
+            sources = event.get("sources") or []
+            src = sources[0] if isinstance(sources, list) and sources and isinstance(sources[0], dict) else {}
+            mag_val = latest.get("magnitudeValue")
+            try:
+                mag_num = float(mag_val) if mag_val is not None else None
+            except (TypeError, ValueError):
+                mag_num = None
+
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": event.get("id"),
+                    "geometry": {"type": "Point", "coordinates": [pt[0], pt[1]]},
+                    "properties": {
+                        "id": str(event.get("id") or ""),
+                        "title": str(event.get("title") or "Active Wildfire").strip(),
+                        "date": latest.get("date"),
+                        "magnitude_value": mag_num,
+                        "magnitude_unit": latest.get("magnitudeUnit"),
+                        "source_id": src.get("id"),
+                        "source_url": src.get("url") or event.get("link"),
+                    },
+                }
+            )
+
+        return {
+            "type": "FeatureCollection",
+            "features": features,
+            "metadata": {
+                "source": "nasa_eonet",
+                "count": len(features),
+                "updated_at": datetime.now(UTC).isoformat(),
             },
         }
+
+    return await cache.get_or_fetch(
+        "wildfires",
+        WILDFIRES_TTL,
+        _fetch,
+        stale_if_error=True,
+        disk_filename="wildfires.json",
+    )
 
 
 async def get_aurora(client: httpx.AsyncClient, cache: TTLCache) -> dict[str, Any]:

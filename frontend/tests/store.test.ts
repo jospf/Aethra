@@ -9,6 +9,7 @@ describe('useDashboardStore', () => {
             dayNightMode: false,
             tvMode: false,
             showTicker: true,
+            showSpaceWeather: false,
             showTimezones: false,
             showDateLine: true,
             layers: { ...DEFAULT_LAYERS },
@@ -78,6 +79,25 @@ describe('useDashboardStore', () => {
         useDashboardStore.getState().toggleLayer('satFootprints');
         expect(useDashboardStore.getState().layers.hubble).toBe(true);
         expect(useDashboardStore.getState().layers.satFootprints).toBe(false);
+    });
+
+    it('toggles cloudCover, wildfires, and showSpaceWeather (including URL override)', () => {
+        expect(useDashboardStore.getState().layers.cloudCover).toBe(false);
+        expect(useDashboardStore.getState().layers.wildfires).toBe(false);
+        expect(useDashboardStore.getState().showSpaceWeather).toBe(false);
+
+        useDashboardStore.getState().toggleLayer('cloudCover');
+        useDashboardStore.getState().toggleLayer('wildfires');
+        useDashboardStore.getState().toggleSpaceWeather();
+
+        expect(useDashboardStore.getState().layers.cloudCover).toBe(true);
+        expect(useDashboardStore.getState().layers.wildfires).toBe(true);
+        expect(useDashboardStore.getState().showSpaceWeather).toBe(true);
+
+        useDashboardStore.getState().applyUrlOverrides('?spaceweather=0&layers=wildfires,cloudCover');
+        expect(useDashboardStore.getState().showSpaceWeather).toBe(false);
+        expect(useDashboardStore.getState().layers.wildfires).toBe(true);
+        expect(useDashboardStore.getState().layers.cloudCover).toBe(true);
     });
 
     it('applies zero-touch URL query overrides', () => {

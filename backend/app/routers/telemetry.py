@@ -8,8 +8,8 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response, StreamingResponse
 
 from app.config import DATA_DIR
 from app.schemas import GeoJSONFeatureCollection, SpaceWeatherResponse, WeatherRadarResponse
@@ -21,6 +21,34 @@ router = APIRouter(prefix="/api", tags=["telemetry"])
 @router.get("/space-weather", response_model=SpaceWeatherResponse)
 async def get_space_weather(request: Request) -> dict[str, Any]:
     return await earth_feeds.get_space_weather(request.app.state.http, request.app.state.cache)
+
+
+@router.get("/space-weather/solar-disk")
+async def get_solar_disk(
+    request: Request,
+    channel: str = Query(default="193", pattern="^(193|304)$"),
+) -> Response:
+    try:
+        content, media_type = await earth_feeds.get_solar_disk_image(
+            request.app.state.http,
+            request.app.state.cache,
+            channel=channel,
+        )
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Cache-Control": "public, max-age=300"},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/wildfires", response_model=GeoJSONFeatureCollection)
+async def get_wildfires(request: Request) -> dict[str, Any]:
+    try:
+        return await earth_feeds.get_wildfires(request.app.state.http, request.app.state.cache)
+    except Exception:
+        return {"type": "FeatureCollection", "features": [], "metadata": {}}
 
 
 @router.get("/aurora", response_model=GeoJSONFeatureCollection)

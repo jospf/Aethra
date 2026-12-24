@@ -29,6 +29,7 @@ import { parseInspectableFeature } from '../utils/entityParser';
 import { computeFootprintRadiusKm } from '../utils/orbital';
 import EntityDetailCard from './overlays/EntityDetailCard';
 import MapHudOverlays from './overlays/MapHudOverlays';
+import RadarPlaybackBar from './overlays/RadarPlaybackBar';
 
 registerNightLightsProtocol();
 
@@ -39,6 +40,7 @@ const INTERACTIVE_LAYER_PRIORITY = [
     'tiangong-layer',
     'hubble-layer',
     'volcanoes-layer',
+    'wildfires-layer',
     'earthquakes-layer',
     'flights-layer',
     'ships-layer',
@@ -105,6 +107,8 @@ function isEntityLayerVisible(entity: SelectedMapEntity, layers: LayerVisibility
             return layers.earthquakes;
         case 'volcano':
             return layers.volcanoes;
+        case 'wildfire':
+            return layers.wildfires;
         case 'cable':
             return layers.cables;
         case 'satellite': {
@@ -129,6 +133,7 @@ interface MapProps {
     constellations: ConstellationMap;
     earthquakeData: FeatureCollection | null;
     volcanoData: FeatureCollection | null;
+    wildfireData: FeatureCollection | null;
     flightData: FeatureCollection | null;
     shipData: FeatureCollection | null;
 }
@@ -142,6 +147,7 @@ export default function Map({
     constellations,
     earthquakeData,
     volcanoData,
+    wildfireData,
     flightData,
     shipData
 }: MapProps) {
@@ -155,8 +161,41 @@ export default function Map({
     const locate = useDashboardStore((s) => s.locate);
 
     const { twilightCollection, subsolarPoint } = useTerminator();
-    const { radarPath, host: radarHost } = useWeather(layers.precipitation);
+    const {
+        radarPath,
+        host: radarHost,
+        pastFrames,
+        nowcastFrames
+    } = useWeather(layers.precipitation);
     const { auroraData } = useAurora(layers.aurora);
+
+    const radarFrames = useMemo(
+        () => [...pastFrames, ...nowcastFrames],
+        [pastFrames, nowcastFrames]
+    );
+    const [radarFrameIndex, setRadarFrameIndex] = useState(0);
+    const [isRadarPlaying, setIsRadarPlaying] = useState(true);
+
+    useEffect(() => {
+        if (radarFrames.length > 0) {
+            setRadarFrameIndex(radarFrames.length - 1);
+        }
+    }, [radarFrames]);
+
+    useEffect(() => {
+        if (!layers.precipitation || !isRadarPlaying || radarFrames.length <= 1) return;
+        const isLast = radarFrameIndex >= radarFrames.length - 1;
+        const delay = isLast ? 1400 : 750;
+        const timer = setTimeout(() => {
+            setRadarFrameIndex((prev) => (prev + 1) % radarFrames.length);
+        }, delay);
+        return () => clearTimeout(timer);
+    }, [layers.precipitation, isRadarPlaying, radarFrameIndex, radarFrames.length]);
+
+    const activeRadarPath =
+        radarFrames.length > 0
+            ? (radarFrames[Math.min(radarFrameIndex, radarFrames.length - 1)]?.path ?? radarPath)
+            : radarPath;
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
@@ -255,10 +294,12 @@ export default function Map({
             twilightCollection,
             subsolarPoint,
             radarPath,
+            activeRadarPath,
             radarHost,
             auroraData,
             earthquakeData,
             volcanoData,
+            wildfireData,
             shipData,
             flightData,
             moonData,
@@ -287,10 +328,12 @@ export default function Map({
         twilightCollection,
         subsolarPoint,
         radarPath,
+        activeRadarPath,
         radarHost,
         auroraData,
         earthquakeData,
         volcanoData,
+        wildfireData,
         shipData,
         flightData,
         moonData,
@@ -441,6 +484,19 @@ export default function Map({
         <div className="map-wrap relative w-full h-full bg-[#0b0e14]">
             <div ref={containerRef} className="w-full h-full absolute inset-0" />
             <MapHudOverlays mapInstance={mapInstance} isMapLoaded={isMapLoaded} />
+            {layers.precipitation && (
+                <RadarPlaybackBar
+                    frames={radarFrames}
+                    pastCount={pastFrames.length}
+                    activeIndex={radarFrameIndex}
+                    isPlaying={isRadarPlaying}
+                    onTogglePlay={() => setIsRadarPlaying((p) => !p)}
+                    onSelectIndex={(idx) => {
+                        setIsRadarPlaying(false);
+                        setRadarFrameIndex(idx);
+                    }}
+                />
+            )}
             <EntityDetailCard
                 entity={activeSelectedEntity}
                 onClose={() => setSelectedEntity(null)}

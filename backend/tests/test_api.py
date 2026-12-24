@@ -52,12 +52,57 @@ def _mock_transport(request: httpx.Request) -> httpx.Response:
             200,
             json=[{"time_tag": "2026-12-22T21:44:00", "kp_index": 3, "estimated_kp": 3.33}],
         )
+    if "noaa-planetary-k-index.json" in url:
+        return httpx.Response(
+            200,
+            json=[
+                {"time_tag": "2026-12-22T15:00:00", "Kp": 2.67},
+                {"time_tag": "2026-12-22T18:00:00", "Kp": 3.33},
+            ],
+        )
     if "solar-wind-speed.json" in url:
         return httpx.Response(200, json=[{"proton_speed": 412, "time_tag": "2026-12-22T21:43:00Z"}])
     if "solar-wind-mag-field.json" in url:
         return httpx.Response(200, json=[{"bt": 6.5, "bz_gsm": -2.1, "time_tag": "2026-12-22T21:43:00Z"}])
     if "xray-flares-latest.json" in url:
         return httpx.Response(200, json=[{"current_class": "C1.8", "max_class": "C4.2"}])
+    if "xrays-6-hour.json" in url:
+        return httpx.Response(
+            200,
+            json=[
+                {"time_tag": "2026-12-22T18:00:00Z", "energy": "0.1-0.8nm", "flux": 1.2e-6},
+                {"time_tag": "2026-12-22T21:00:00Z", "energy": "0.1-0.8nm", "flux": 1.8e-6},
+            ],
+        )
+    if "sdo.gsfc.nasa.gov" in url:
+        return httpx.Response(
+            200,
+            content=b"\xff\xd8\xff\xe0fakejpeg",
+            headers={"content-type": "image/jpeg"},
+        )
+    if "eonet.gsfc.nasa.gov" in url:
+        return httpx.Response(
+            200,
+            json={
+                "events": [
+                    {
+                        "id": "EONET_999",
+                        "title": "Test Wildfire, California",
+                        "sources": [{"id": "IRWIN", "url": "https://example.com/fire/999"}],
+                        "geometry": [
+                            {
+                                "type": "Point",
+                                "coordinates": [-120.5, 38.2],
+                                "date": "2026-12-23T12:00:00Z",
+                                "magnitudeValue": 1450.0,
+                                "magnitudeUnit": "acres",
+                            }
+                        ],
+                    }
+                ]
+            },
+            headers={"content-type": "application/rss+xml; charset=utf-8"},
+        )
     if "ovation_aurora_latest.json" in url:
         return httpx.Response(200, json={"coordinates": [[10, 65, 0], [15, 68, 42], [-20, 70, 88]]})
     if "earthquake.usgs.gov" in url:
@@ -207,8 +252,17 @@ def test_space_weather_endpoint(client: TestClient) -> None:
     assert data["bt"] == 6.5
     assert data["bz_gsm"] == -2.1
     assert data["solar_flare_class"] == "C1.8"
+    assert data["xray_flux"] == pytest.approx(1.8e-6)
+    assert len(data["kp_history"]) == 2
+    assert len(data["xray_history"]) == 2
+    assert data["solar_disk_urls"]["193"] == "/api/space-weather/solar-disk?channel=193"
     assert data["geomagnetic_storm_level"] == "Nominal"
     assert data["is_simulated"] is False
+
+    disk = client.get("/api/space-weather/solar-disk?channel=193")
+    assert disk.status_code == 200
+    assert disk.headers["content-type"].startswith("image/jpeg")
+    assert len(disk.content) > 0
 
 
 def test_earth_feeds_endpoints(client: TestClient) -> None:
@@ -225,6 +279,14 @@ def test_earth_feeds_endpoints(client: TestClient) -> None:
     assert volcanoes.status_code == 200
     assert volcanoes.json()["type"] == "FeatureCollection"
     assert len(volcanoes.json()["features"]) > 0
+
+    wildfires = client.get("/api/wildfires")
+    assert wildfires.status_code == 200
+    wf_data = wildfires.json()
+    assert wf_data["type"] == "FeatureCollection"
+    assert len(wf_data["features"]) == 1
+    assert wf_data["features"][0]["properties"]["title"] == "Test Wildfire, California"
+    assert wf_data["features"][0]["properties"]["magnitude_value"] == 1450.0
 
     radar = client.get("/api/weather/radar")
     assert radar.status_code == 200

@@ -6,7 +6,8 @@ import type {
     MapStyleId,
     MoonTelemetry,
     OrbitalPosition,
-    ShipTrafficMetadata
+    ShipTrafficMetadata,
+    SpaceWeatherState
 } from '../../types/telemetry';
 import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
 
@@ -96,6 +97,8 @@ interface SidebarProps {
     hubbleData: OrbitalPosition | null;
     flightMeta: FlightTrafficMetadata | null;
     shipMeta: ShipTrafficMetadata | null;
+    wildfireCount: number | null;
+    spaceWeather: SpaceWeatherState;
 }
 
 const STYLE_OPTIONS: ReadonlyArray<{ id: MapStyleId; label: string }> = [
@@ -116,7 +119,9 @@ export default function Sidebar({
     tiangongData,
     hubbleData,
     flightMeta,
-    shipMeta
+    shipMeta,
+    wildfireCount,
+    spaceWeather
 }: SidebarProps) {
     const [isOpen, setIsOpen] = useState(false);
 
@@ -134,6 +139,8 @@ export default function Sidebar({
     const toggleTimezones = useDashboardStore((s) => s.toggleTimezones);
     const showTicker = useDashboardStore((s) => s.showTicker);
     const toggleTicker = useDashboardStore((s) => s.toggleTicker);
+    const showSpaceWeather = useDashboardStore((s) => s.showSpaceWeather);
+    const toggleSpaceWeather = useDashboardStore((s) => s.toggleSpaceWeather);
     const tvMode = useDashboardStore((s) => s.tvMode);
     const toggleTvMode = useDashboardStore((s) => s.toggleTvMode);
     const clockSettings = useDashboardStore((s) => s.clockSettings);
@@ -373,6 +380,18 @@ export default function Sidebar({
                             onToggle={() => toggleLayer('satFootprints')}
                             activeColor="bg-amber-500"
                         />
+
+                        <ToggleRow
+                            label="Space Weather Panel"
+                            subtitle={
+                                spaceWeather.kpIndex != null
+                                    ? `Kp ${spaceWeather.kpIndex.toFixed(1)} • ${spaceWeather.geomagneticStormLevel}`
+                                    : 'Solar disk, Kp & GOES X-ray'
+                            }
+                            checked={showSpaceWeather}
+                            onToggle={toggleSpaceWeather}
+                            activeColor="bg-amber-500"
+                        />
                     </div>
 
                     <div className="mt-5 pt-5 border-t border-white/10">
@@ -409,9 +428,17 @@ export default function Sidebar({
                         <div className="space-y-3">
                             <ToggleRow
                                 label="Precipitation"
+                                subtitle="Animated RainViewer radar"
                                 checked={layers.precipitation}
                                 onToggle={() => toggleLayer('precipitation')}
                                 activeColor="bg-teal-500"
+                            />
+                            <ToggleRow
+                                label="IR Cloud Cover"
+                                subtitle="GOES • Himawari • MODIS"
+                                checked={layers.cloudCover}
+                                onToggle={() => toggleLayer('cloudCover')}
+                                activeColor="bg-sky-400"
                             />
                             <ToggleRow
                                 label="Aurora Forecast"
@@ -438,6 +465,17 @@ export default function Sidebar({
                                 checked={layers.volcanoes}
                                 onToggle={() => toggleLayer('volcanoes')}
                                 activeColor="bg-red-500"
+                            />
+                            <ToggleRow
+                                label="Active Wildfires"
+                                subtitle={
+                                    layers.wildfires && wildfireCount != null
+                                        ? `${wildfireCount.toLocaleString()} active • NASA EONET`
+                                        : 'NASA EONET global incidents'
+                                }
+                                checked={layers.wildfires}
+                                onToggle={() => toggleLayer('wildfires')}
+                                activeColor="bg-orange-500"
                             />
                         </div>
                     </div>

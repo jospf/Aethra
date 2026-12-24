@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SpaceWeatherState } from '../types/telemetry';
+import type { KpHistoryPoint, SpaceWeatherState, XrayHistoryPoint } from '../types/telemetry';
 
 interface SpaceWeatherApiResponse {
     kp_index?: number | null;
@@ -7,8 +7,13 @@ interface SpaceWeatherApiResponse {
     bt?: number | null;
     bz_gsm?: number | null;
     solar_flare_class?: string | null;
+    xray_flux?: number | null;
     geomagnetic_storm_level?: string;
     is_simulated?: boolean;
+    kp_history?: KpHistoryPoint[];
+    xray_history?: XrayHistoryPoint[];
+    solar_disk_urls?: { '193'?: string; '304'?: string };
+    updated_at?: string | null;
 }
 
 /**
@@ -21,8 +26,16 @@ export function useSpaceWeather(enabled = true): SpaceWeatherState {
         bt: null,
         bzGsm: null,
         solarFlare: null,
+        xrayFlux: null,
         geomagneticStormLevel: 'Nominal',
         isSimulated: false,
+        kpHistory: [],
+        xrayHistory: [],
+        solarDiskUrls: {
+            '193': '/api/space-weather/solar-disk?channel=193',
+            '304': '/api/space-weather/solar-disk?channel=304'
+        },
+        updatedAt: null,
         loading: true,
         error: null
     });
@@ -44,8 +57,16 @@ export function useSpaceWeather(enabled = true): SpaceWeatherState {
                     bt: data.bt ?? null,
                     bzGsm: data.bz_gsm ?? null,
                     solarFlare: data.solar_flare_class ?? null,
+                    xrayFlux: data.xray_flux ?? null,
                     geomagneticStormLevel: data.geomagnetic_storm_level || 'Nominal',
                     isSimulated: Boolean(data.is_simulated),
+                    kpHistory: Array.isArray(data.kp_history) ? data.kp_history : [],
+                    xrayHistory: Array.isArray(data.xray_history) ? data.xray_history : [],
+                    solarDiskUrls: data.solar_disk_urls ?? {
+                        '193': '/api/space-weather/solar-disk?channel=193',
+                        '304': '/api/space-weather/solar-disk?channel=304'
+                    },
+                    updatedAt: data.updated_at ?? null,
                     loading: false,
                     error: null
                 });

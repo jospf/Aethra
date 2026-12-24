@@ -134,5 +134,27 @@ describe('entityParser', () => {
             [20, 58]
         );
         expect(ship?.kind).toBe('ship');
+
+        const wildfire = parseInspectableFeature(
+            'wildfires-layer',
+            {
+                id: 'EONET_123',
+                title: 'Pine Ridge Fire, Oregon',
+                date: '2026-12-23T12:00:00Z',
+                magnitude_value: 2400,
+                magnitude_unit: 'acres',
+                source_id: 'IRWIN',
+                source_url: 'https://irwin.doi.gov/observer/incidents/test'
+            },
+            [-121.3, 44.1]
+        );
+        expect(wildfire?.kind).toBe('wildfire');
+        if (wildfire?.kind === 'wildfire') {
+            expect(wildfire.properties.title).toBe('Pine Ridge Fire, Oregon');
+            expect(wildfire.properties.magnitude_value).toBe(2400);
+            expect(wildfire.properties.source_url).toBe(
+                'https://irwin.doi.gov/observer/incidents/test'
+            );
+        }
     });
 });

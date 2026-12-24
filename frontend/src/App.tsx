@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Map from './components/Map';
+import SevereAlertBanner from './components/overlays/SevereAlertBanner';
+import SpaceWeatherPanel from './components/overlays/SpaceWeatherPanel';
 import Sidebar from './components/ui/Sidebar';
 import Ticker from './components/ui/Ticker';
 import { ClockWidget } from './components/widgets/ClockWidget';
@@ -8,8 +10,10 @@ import { useFlights } from './hooks/useFlights';
 import { useMoon } from './hooks/useMoon';
 import { useOrbitalWorker } from './hooks/useOrbitalWorker';
 import { useShips } from './hooks/useShips';
+import { useSpaceWeather } from './hooks/useSpaceWeather';
 import { useSystemStatus } from './hooks/useSystemStatus';
 import { useVolcanoes } from './hooks/useVolcanoes';
+import { useWildfires } from './hooks/useWildfires';
 import { useDashboardStore } from './store/useDashboardStore';
 import type { SatelliteGroup, SystemConnectivity } from './types/telemetry';
 
@@ -67,6 +71,10 @@ function App() {
     const layers = useDashboardStore((s) => s.layers);
     const showTimezones = useDashboardStore((s) => s.showTimezones);
     const showTicker = useDashboardStore((s) => s.showTicker);
+    const showSpaceWeather = useDashboardStore((s) => s.showSpaceWeather);
+    const toggleSpaceWeather = useDashboardStore((s) => s.toggleSpaceWeather);
+    const setShowSpaceWeather = useDashboardStore((s) => s.setShowSpaceWeather);
+    const locate = useDashboardStore((s) => s.locate);
     const tvMode = useDashboardStore((s) => s.tvMode);
     const clockSettings = useDashboardStore((s) => s.clockSettings);
     const applyUrlOverrides = useDashboardStore((s) => s.applyUrlOverrides);
@@ -107,8 +115,10 @@ function App() {
     const { moonData } = useMoon(layers.moon || showTicker);
     const { earthquakeData } = useEarthquakes(layers.earthquakes || showTicker);
     const { volcanoData } = useVolcanoes(layers.volcanoes || showTicker);
+    const { wildfireData } = useWildfires(layers.wildfires);
     const { flightData, flightMeta } = useFlights(layers.flights);
     const { shipData, shipMeta } = useShips(layers.ships);
+    const spaceWeather = useSpaceWeather(true);
 
     return (
         <div className="relative w-screen h-screen overflow-hidden selection:bg-cyan-500/30">
@@ -122,6 +132,7 @@ function App() {
                     constellations={constellations}
                     earthquakeData={earthquakeData}
                     volcanoData={volcanoData}
+                    wildfireData={wildfireData}
                     flightData={flightData}
                     shipData={shipData}
                 />
@@ -134,6 +145,21 @@ function App() {
                 hubbleData={hubbleData}
                 flightMeta={flightMeta}
                 shipMeta={shipMeta}
+                wildfireCount={wildfireData?.features?.length ?? null}
+                spaceWeather={spaceWeather}
+            />
+
+            <SevereAlertBanner
+                earthquakeData={earthquakeData}
+                spaceWeather={spaceWeather}
+                onLocate={locate}
+                onOpenSpaceWeather={() => setShowSpaceWeather(true)}
+            />
+
+            <SpaceWeatherPanel
+                isOpen={showSpaceWeather}
+                spaceWeather={spaceWeather}
+                onClose={() => setShowSpaceWeather(false)}
             />
 
             <header className="absolute top-0 left-0 w-full z-10 p-5 flex justify-between items-start pointer-events-none">
@@ -151,6 +177,26 @@ function App() {
                             {statusUi.label}
                         </span>
                     </div>
+
+                    {!spaceWeather.loading && spaceWeather.kpIndex != null && (
+                        <button
+                            type="button"
+                            onClick={toggleSpaceWeather}
+                            className={`mt-1 flex items-center gap-2 px-3 py-1 rounded-lg border text-[0.65rem] font-mono tracking-wider uppercase backdrop-blur-md transition-all ${
+                                showSpaceWeather
+                                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 shadow-[0_0_12px_rgba(251,146,60,0.25)]'
+                                    : 'bg-slate-900/75 border-white/10 text-amber-300/90 hover:border-amber-400/40'
+                            }`}
+                        >
+                            <span>☀</span>
+                            <span>Kp {spaceWeather.kpIndex.toFixed(1)}</span>
+                            {spaceWeather.solarWindSpeed != null && (
+                                <span className="text-gray-400">
+                                    • {Math.round(spaceWeather.solarWindSpeed)} km/s
+                                </span>
+                            )}
+                        </button>
+                    )}
 
                     {layers.volcanoes && (
                         <div className="mt-2 bg-slate-900/80 backdrop-blur-md px-3 py-2 rounded-lg border border-white/10 shadow-2xl">
@@ -285,6 +331,7 @@ function App() {
                     volcanoData={volcanoData}
                     moonData={moonData}
                     issData={issData}
+                    spaceWeather={spaceWeather}
                     enabled={showTicker}
                 />
             )}

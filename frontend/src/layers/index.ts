@@ -2,6 +2,7 @@ import type { MapLayerController } from '../types/telemetry';
 import { auroraLayer } from './auroraLayer';
 import { cablesLayer } from './cablesLayer';
 import { cityLightsLayer } from './cityLightsLayer';
+import { cloudCoverLayer } from './cloudCoverLayer';
 import { dateLineLayer } from './dateLineLayer';
 import { earthquakesLayer } from './earthquakesLayer';
 import { flightsLayer } from './flightsLayer';
@@ -12,6 +13,7 @@ import { sunMoonLayer } from './sunMoonLayer';
 import { terminatorLayer } from './terminatorLayer';
 import { timezonesLayer } from './timezonesLayer';
 import { volcanoesLayer } from './volcanoesLayer';
+import { wildfiresLayer } from './wildfiresLayer';
 
 /**
  * Ordered declarative MapLibre layer registry (bottom-to-top z-order).
@@ -19,6 +21,7 @@ import { volcanoesLayer } from './volcanoesLayer';
 export const MAP_LAYERS: MapLayerController[] = [
     cityLightsLayer,
     terminatorLayer,
+    cloudCoverLayer,
     precipitationLayer,
     auroraLayer,
     cablesLayer,
@@ -26,6 +29,7 @@ export const MAP_LAYERS: MapLayerController[] = [
     dateLineLayer,
     earthquakesLayer,
     volcanoesLayer,
+    wildfiresLayer,
     shipsLayer,
     flightsLayer,
     sunMoonLayer,

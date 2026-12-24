@@ -213,6 +213,45 @@ export function setupHubbleIcon(map: MapLibreMap): void {
     map.addImage('hubble-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 1.5 });
 }
 
+export function setupWildfireIcon(map: MapLibreMap): void {
+    if (!isMapAlive(map) || map.hasImage('wildfire-icon')) return;
+    const size = 24;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Outer crimson-orange flame silhouette
+    ctx.fillStyle = '#ea580c';
+    ctx.strokeStyle = '#7c2d12';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(12, 2);
+    ctx.bezierCurveTo(15.5, 6.5, 19.5, 9.5, 19.5, 14.5);
+    ctx.bezierCurveTo(19.5, 19, 16.2, 22, 12, 22);
+    ctx.bezierCurveTo(7.8, 22, 4.5, 19, 4.5, 14.5);
+    ctx.bezierCurveTo(4.5, 11.2, 6.5, 8.2, 8.2, 6.8);
+    ctx.bezierCurveTo(8, 9.2, 9.2, 10.2, 10, 10.2);
+    ctx.bezierCurveTo(9.2, 6.8, 10.6, 4.2, 12, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright amber-yellow flame core
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(12, 10);
+    ctx.bezierCurveTo(14.5, 12.6, 15.8, 14.8, 15.5, 17);
+    ctx.bezierCurveTo(15.2, 19.3, 13.8, 20.5, 12, 20.5);
+    ctx.bezierCurveTo(10.2, 20.5, 8.8, 19.3, 8.5, 17);
+    ctx.bezierCurveTo(8.2, 14.8, 9.5, 12.6, 12, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    map.addImage('wildfire-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+}
+
 function loadImageIntoMap(map: MapLibreMap, imageName: string, url: string): Promise<boolean> {
     return new Promise((resolve) => {
         if (!isMapAlive(map) || map.hasImage(imageName)) {

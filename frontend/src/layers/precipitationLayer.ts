@@ -1,7 +1,8 @@
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import type { MapLayerController } from '../types/telemetry';
 import { setLayerVisibility, setSourceTiles } from './icons';
 
-let lastRadarTileUrl = '';
+const lastRadarTileByMap = new WeakMap<MapLibreMap, string>();
 
 export const precipitationLayer: MapLayerController = {
     id: 'precipitation',
@@ -20,17 +21,21 @@ export const precipitationLayer: MapLayerController = {
                 source: 'rainviewer',
                 minzoom: 0,
                 maxzoom: 18,
-                paint: { 'raster-opacity': 0.8 },
+                paint: {
+                    'raster-opacity': 0.8,
+                    'raster-fade-duration': 0
+                },
                 layout: { visibility: 'none' }
             });
         }
     },
     update(map, state, data) {
-        const visible = Boolean(state.layers.precipitation && data.radarPath);
-        if (data.radarPath) {
-            const tileUrl = `${data.radarHost || 'https://tilecache.rainviewer.com'}${data.radarPath}/512/{z}/{x}/{y}/2/1_1.png`;
-            if (tileUrl !== lastRadarTileUrl) {
-                lastRadarTileUrl = tileUrl;
+        const path = data.activeRadarPath ?? data.radarPath;
+        const visible = Boolean(state.layers.precipitation && path);
+        if (path) {
+            const tileUrl = `${data.radarHost || 'https://tilecache.rainviewer.com'}${path}/512/{z}/{x}/{y}/2/1_1.png`;
+            if (lastRadarTileByMap.get(map) !== tileUrl) {
+                lastRadarTileByMap.set(map, tileUrl);
                 setSourceTiles(map, 'rainviewer', [tileUrl]);
             }
         }

@@ -225,6 +225,22 @@ export function parseInspectableFeature(
         };
     }
 
+    if (layerId === 'wildfires-layer') {
+        return {
+            kind: 'wildfire',
+            coordinates: coords,
+            properties: {
+                id: toOptionalString(props.id) ?? '',
+                title: toOptionalString(props.title) ?? 'Active Wildfire',
+                date: toOptionalString(props.date),
+                magnitude_value: toFiniteNumber(props.magnitude_value),
+                magnitude_unit: toOptionalString(props.magnitude_unit),
+                source_id: toOptionalString(props.source_id),
+                source_url: sanitizeExternalUrl(props.source_url)
+            }
+        };
+    }
+
     if (layerId === 'cables-hit-layer' || layerId === 'cables-layer') {
         const id = toOptionalString(props.id) ?? toOptionalString(props.name) ?? '';
         if (!id) return null;
