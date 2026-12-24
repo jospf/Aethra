@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Map from './components/Map';
+import LocalSkyCard from './components/overlays/LocalSkyCard';
 import SevereAlertBanner from './components/overlays/SevereAlertBanner';
 import SpaceWeatherPanel from './components/overlays/SpaceWeatherPanel';
 import Sidebar from './components/ui/Sidebar';
@@ -16,6 +17,7 @@ import { useVolcanoes } from './hooks/useVolcanoes';
 import { useWildfires } from './hooks/useWildfires';
 import { useDashboardStore } from './store/useDashboardStore';
 import type { SatelliteGroup, SystemConnectivity } from './types/telemetry';
+import { getNextSceneId, getScenePreset } from './utils/scenes';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -74,6 +76,18 @@ function App() {
     const showSpaceWeather = useDashboardStore((s) => s.showSpaceWeather);
     const toggleSpaceWeather = useDashboardStore((s) => s.toggleSpaceWeather);
     const setShowSpaceWeather = useDashboardStore((s) => s.setShowSpaceWeather);
+    const showLocalSky = useDashboardStore((s) => s.showLocalSky);
+    const toggleLocalSky = useDashboardStore((s) => s.toggleLocalSky);
+    const setShowLocalSky = useDashboardStore((s) => s.setShowLocalSky);
+    const homeLocation = useDashboardStore((s) => s.homeLocation);
+    const setHomeLocation = useDashboardStore((s) => s.setHomeLocation);
+    const pickingHomeLocation = useDashboardStore((s) => s.pickingHomeLocation);
+    const setPickingHomeLocation = useDashboardStore((s) => s.setPickingHomeLocation);
+    const activeScene = useDashboardStore((s) => s.activeScene);
+    const applyScene = useDashboardStore((s) => s.applyScene);
+    const kioskTour = useDashboardStore((s) => s.kioskTour);
+    const setKioskTour = useDashboardStore((s) => s.setKioskTour);
+    const kioskIntervalSec = useDashboardStore((s) => s.kioskIntervalSec);
     const locate = useDashboardStore((s) => s.locate);
     const tvMode = useDashboardStore((s) => s.tvMode);
     const clockSettings = useDashboardStore((s) => s.clockSettings);
@@ -93,6 +107,30 @@ function App() {
         return () => clearInterval(interval);
     }, []);
 
+    // Kiosk Auto-Tour scene cycler
+    const [tourRemainingSec, setTourRemainingSec] = useState<number>(kioskIntervalSec);
+    useEffect(() => {
+        if (!kioskTour) {
+            setTourRemainingSec(kioskIntervalSec);
+            return;
+        }
+        if (!useDashboardStore.getState().activeScene) {
+            applyScene('geochron');
+        }
+        setTourRemainingSec(kioskIntervalSec);
+        const timer = setInterval(() => {
+            setTourRemainingSec((prev) => {
+                if (prev <= 1) {
+                    const nextId = getNextSceneId(useDashboardStore.getState().activeScene);
+                    applyScene(nextId);
+                    return useDashboardStore.getState().kioskIntervalSec;
+                }
+                return prev - 1;
+            });
+        }, 1000);
+        return () => clearInterval(timer);
+    }, [kioskTour, kioskIntervalSec, applyScene]);
+
     const timeData = getLocalTimeData(now);
     const systemStatus = useSystemStatus();
     const statusUi = STATUS_DISPLAY[systemStatus.status] ?? STATUS_DISPLAY.online;
@@ -105,12 +143,14 @@ function App() {
         return list;
     }, [layers.gps, layers.iridium, layers.starlink]);
 
-    const { issData, issTrack, tiangongData, hubbleData, constellations } = useOrbitalWorker({
-        stationsActive: layers.iss || layers.tiangong || showTicker,
-        trackActive: layers.issTrack,
-        hubbleActive: layers.hubble,
-        activeGroups
-    });
+    const { issData, issTrack, issPasses, tiangongData, hubbleData, constellations } =
+        useOrbitalWorker({
+            stationsActive: layers.iss || layers.tiangong || showTicker,
+            trackActive: layers.issTrack,
+            hubbleActive: layers.hubble,
+            homeLocation,
+            activeGroups
+        });
 
     const { moonData } = useMoon(layers.moon || showTicker);
     const { earthquakeData } = useEarthquakes(layers.earthquakes || showTicker);
@@ -162,6 +202,19 @@ function App() {
                 onClose={() => setShowSpaceWeather(false)}
             />
 
+            <LocalSkyCard
+                isOpen={showLocalSky}
+                homeLocation={homeLocation}
+                issPasses={issPasses}
+                now={now}
+                use24Hour={clockSettings.use24Hour}
+                pickingHome={pickingHomeLocation}
+                onClose={() => setShowLocalSky(false)}
+                onSetHome={setHomeLocation}
+                onTogglePickOnMap={() => setPickingHomeLocation(!pickingHomeLocation)}
+                onLocate={locate}
+            />
+
             <header className="absolute top-0 left-0 w-full z-10 p-5 flex justify-between items-start pointer-events-none">
                 <div className="flex flex-col gap-1 pointer-events-auto">
                     <div className="flex items-center gap-3 bg-slate-900/80 backdrop-blur-md px-4 py-2 rounded-lg border border-white/10 shadow-2xl">
@@ -178,24 +231,67 @@ function App() {
                         </span>
                     </div>
 
-                    {!spaceWeather.loading && spaceWeather.kpIndex != null && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        {!spaceWeather.loading && spaceWeather.kpIndex != null && (
+                            <button
+                                type="button"
+                                onClick={toggleSpaceWeather}
+                                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[0.65rem] font-mono tracking-wider uppercase backdrop-blur-md transition-all ${
+                                    showSpaceWeather
+                                        ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 shadow-[0_0_12px_rgba(251,146,60,0.25)]'
+                                        : 'bg-slate-900/75 border-white/10 text-amber-300/90 hover:border-amber-400/40'
+                                }`}
+                            >
+                                <span>☀</span>
+                                <span>Kp {spaceWeather.kpIndex.toFixed(1)}</span>
+                                {spaceWeather.solarWindSpeed != null && (
+                                    <span className="text-gray-400">
+                                        • {Math.round(spaceWeather.solarWindSpeed)} km/s
+                                    </span>
+                                )}
+                            </button>
+                        )}
                         <button
                             type="button"
-                            onClick={toggleSpaceWeather}
-                            className={`mt-1 flex items-center gap-2 px-3 py-1 rounded-lg border text-[0.65rem] font-mono tracking-wider uppercase backdrop-blur-md transition-all ${
-                                showSpaceWeather
-                                    ? 'bg-amber-500/20 border-amber-400/60 text-amber-200 shadow-[0_0_12px_rgba(251,146,60,0.25)]'
-                                    : 'bg-slate-900/75 border-white/10 text-amber-300/90 hover:border-amber-400/40'
+                            onClick={toggleLocalSky}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[0.65rem] font-mono tracking-wider uppercase backdrop-blur-md transition-all ${
+                                showLocalSky
+                                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                                    : 'bg-slate-900/75 border-white/10 text-emerald-300/90 hover:border-emerald-400/40'
                             }`}
                         >
-                            <span>☀</span>
-                            <span>Kp {spaceWeather.kpIndex.toFixed(1)}</span>
-                            {spaceWeather.solarWindSpeed != null && (
-                                <span className="text-gray-400">
-                                    • {Math.round(spaceWeather.solarWindSpeed)} km/s
-                                </span>
-                            )}
+                            <span>📍</span>
+                            <span>{homeLocation ? homeLocation.label : 'Home Sky'}</span>
                         </button>
+                    </div>
+
+                    {kioskTour && (
+                        <div className="mt-1 flex items-center gap-2 px-2.5 py-1 rounded-lg bg-emerald-950/85 border border-emerald-400/40 backdrop-blur-md text-[0.62rem] font-mono text-emerald-200">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            <span className="uppercase tracking-wider">
+                                Tour: {getScenePreset(activeScene)?.shortName ?? 'Auto'} (
+                                {tourRemainingSec}s)
+                            </span>
+                            <button
+                                type="button"
+                                aria-label="Next tour scene"
+                                onClick={() => {
+                                    applyScene(getNextSceneId(activeScene));
+                                    setTourRemainingSec(kioskIntervalSec);
+                                }}
+                                className="text-emerald-300 hover:text-white px-1"
+                            >
+                                ⏭
+                            </button>
+                            <button
+                                type="button"
+                                aria-label="Stop kiosk auto-tour"
+                                onClick={() => setKioskTour(false)}
+                                className="text-gray-400 hover:text-red-300 px-0.5"
+                            >
+                                ✕
+                            </button>
+                        </div>
                     )}
 
                     {layers.volcanoes && (

@@ -3,6 +3,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 
 export type MapStyleId = 'satellite' | 'dark' | 'light' | 'grey';
 export type MapProjectionId = 'mercator' | 'globe';
+export type SceneId = 'geochron' | 'orbital' | 'earth' | 'traffic';
 export type SatelliteGroup = 'gps' | 'iridium' | 'starlink';
 export type TleGroup = 'stations' | 'hubble' | SatelliteGroup;
 
@@ -36,6 +37,24 @@ export interface ClockSettings {
     showStardate: boolean;
     use24Hour: boolean;
     activeTimezones: string[];
+    customLabels?: Record<string, string>;
+}
+
+export interface HomeLocation {
+    lat: number;
+    lon: number;
+    label: string;
+}
+
+export interface IssPassPrediction {
+    aosTime: string;
+    maxTime: string;
+    losTime: string;
+    durationSec: number;
+    maxElevationDeg: number;
+    aosCompass: string;
+    losCompass: string;
+    isVisible: boolean;
 }
 
 export interface FocusLocation {
@@ -190,6 +209,7 @@ export interface MapLayerData {
     issTrack?: Feature<MultiLineString> | null;
     tiangongData?: OrbitalPosition | null;
     hubbleData?: OrbitalPosition | null;
+    homeLocation?: HomeLocation | null;
     selectedEntity?: SelectedMapEntity | null;
     constellations?: ConstellationMap;
 }

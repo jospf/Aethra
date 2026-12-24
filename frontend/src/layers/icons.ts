@@ -252,6 +252,36 @@ export function setupWildfireIcon(map: MapLibreMap): void {
     map.addImage('wildfire-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }
 
+export function setupHomePinIcon(map: MapLibreMap): void {
+    if (!isMapAlive(map) || map.hasImage('home-pin-icon')) return;
+    const size = 32;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Outer map-pin teardrop in emerald
+    ctx.fillStyle = '#10b981';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(16, 12, 9, Math.PI, 0, false);
+    ctx.quadraticCurveTo(25, 19, 16, 29);
+    ctx.quadraticCurveTo(7, 19, 7, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner bright home dot
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(16, 12, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    map.addImage('home-pin-icon', ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+}
+
 function loadImageIntoMap(map: MapLibreMap, imageName: string, url: string): Promise<boolean> {
     return new Promise((resolve) => {
         if (!isMapAlive(map) || map.hasImage(imageName)) {

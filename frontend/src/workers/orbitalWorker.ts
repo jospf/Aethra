@@ -1,10 +1,18 @@
 import type { Feature, FeatureCollection, MultiLineString, Point } from 'geojson';
 import { gstime } from 'satellite.js';
-import type { ConstellationMap, OrbitalPosition, SatelliteGroup, TleGroup } from '../types/telemetry';
+import type {
+    ConstellationMap,
+    HomeLocation,
+    IssPassPrediction,
+    OrbitalPosition,
+    SatelliteGroup,
+    TleGroup
+} from '../types/telemetry';
 import {
     computeTrack,
     findStation,
     parseTleText,
+    predictNextIssPasses,
     propagateSingle,
     type ParsedSatellite
 } from '../utils/orbital';
@@ -16,6 +24,7 @@ type OrbitalWorkerInboundMessage =
           stations: boolean;
           track: boolean;
           hubble?: boolean;
+          homeLocation?: HomeLocation | null;
           groups: SatelliteGroup[];
       }
     | { type: 'TICK_STATIONS'; includeTrack?: boolean };
@@ -24,6 +33,7 @@ export interface OrbitalWorkerOutboundMessage {
     type: 'ORBITAL_UPDATE';
     issData?: OrbitalPosition;
     issTrack?: Feature<MultiLineString>;
+    issPasses?: IssPassPrediction[];
     tiangongData?: OrbitalPosition;
     hubbleData?: OrbitalPosition;
     constellations?: ConstellationMap;
@@ -42,17 +52,38 @@ let activeConfig: {
     stations: boolean;
     track: boolean;
     hubble: boolean;
+    homeLocation: HomeLocation | null;
     groups: SatelliteGroup[];
 } = {
     stations: false,
     track: false,
     hubble: false,
+    homeLocation: null,
     groups: []
 };
 
 let stationTimer: ReturnType<typeof setInterval> | null = null;
 let trackTimer: ReturnType<typeof setInterval> | null = null;
+let passTimer: ReturnType<typeof setInterval> | null = null;
 let constellationTimer: ReturnType<typeof setInterval> | null = null;
+
+function emitIssPasses(): void {
+    const home = activeConfig.homeLocation;
+    if (!home) {
+        workerScope.postMessage({ type: 'ORBITAL_UPDATE', issPasses: [] });
+        return;
+    }
+    const stations = groupSatellites.get('stations');
+    if (!stations || stations.length === 0) return;
+    const issEntry = findStation(stations, 'ISS (ZARYA)', 25544);
+    if (!issEntry) return;
+
+    const passes = predictNextIssPasses(issEntry, home.lat, home.lon, new Date(), 24, 10, 3);
+    workerScope.postMessage({
+        type: 'ORBITAL_UPDATE',
+        issPasses: passes
+    });
+}
 
 function emitStations(includeTrack = false): void {
     const now = new Date();
@@ -165,6 +196,15 @@ function syncTimers(): void {
         trackTimer = null;
     }
 
+    if (activeConfig.homeLocation) {
+        if (!passTimer) {
+            passTimer = setInterval(() => emitIssPasses(), 300000);
+        }
+    } else if (passTimer) {
+        clearInterval(passTimer);
+        passTimer = null;
+    }
+
     if (activeConfig.groups.length > 0) {
         if (!constellationTimer) {
             constellationTimer = setInterval(emitConstellations, 5000);
@@ -184,6 +224,7 @@ workerScope.onmessage = (event: MessageEvent<OrbitalWorkerInboundMessage>) => {
         groupSatellites.set(msg.group, parsed);
         if (msg.group === 'stations') {
             emitStations(true);
+            if (activeConfig.homeLocation) emitIssPasses();
         } else if (msg.group === 'hubble') {
             emitStations(false);
         } else if (activeConfig.groups.includes(msg.group)) {
@@ -193,15 +234,24 @@ workerScope.onmessage = (event: MessageEvent<OrbitalWorkerInboundMessage>) => {
     }
 
     if (msg.type === 'SET_ACTIVE') {
+        const prevHome = activeConfig.homeLocation;
+        const nextHome = msg.homeLocation ?? null;
+        const homeChanged =
+            prevHome?.lat !== nextHome?.lat || prevHome?.lon !== nextHome?.lon;
+
         activeConfig = {
             stations: Boolean(msg.stations),
             track: Boolean(msg.track),
             hubble: Boolean(msg.hubble),
+            homeLocation: nextHome,
             groups: Array.isArray(msg.groups) ? msg.groups : []
         };
         syncTimers();
         if (activeConfig.stations || activeConfig.track || activeConfig.hubble) {
             emitStations(activeConfig.track);
+        }
+        if (homeChanged) {
+            emitIssPasses();
         }
         if (activeConfig.groups.length > 0) {
             emitConstellations();

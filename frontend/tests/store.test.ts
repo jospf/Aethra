@@ -6,17 +6,24 @@ describe('useDashboardStore', () => {
         useDashboardStore.setState({
             mapStyle: 'satellite',
             projection: 'mercator',
+            activeScene: null,
+            kioskTour: false,
+            kioskIntervalSec: 60,
             dayNightMode: false,
             tvMode: false,
             showTicker: true,
             showSpaceWeather: false,
+            showLocalSky: false,
+            pickingHomeLocation: false,
+            homeLocation: null,
             showTimezones: false,
             showDateLine: true,
             layers: { ...DEFAULT_LAYERS },
             clockSettings: {
                 showStardate: true,
                 use24Hour: false,
-                activeTimezones: ['UTC', 'America/New_York']
+                activeTimezones: ['UTC', 'America/New_York'],
+                customLabels: {}
             },
             focusLocation: null
         });
@@ -121,5 +128,37 @@ describe('useDashboardStore', () => {
         expect(state.layers.cityLights).toBe(true);
         expect(state.layers.cables).toBe(false);
         expect(state.clockSettings.activeTimezones).toEqual(['UTC', 'Asia/Tokyo']);
+    });
+
+    it('applies scene presets, kiosk auto-tour, home location, and custom timezone labels', () => {
+        useDashboardStore.getState().applyScene('orbital');
+        let state = useDashboardStore.getState();
+        expect(state.activeScene).toBe('orbital');
+        expect(state.projection).toBe('globe');
+        expect(state.mapStyle).toBe('dark');
+        expect(state.showSpaceWeather).toBe(true);
+        expect(state.layers.iss).toBe(true);
+        expect(state.layers.hubble).toBe(true);
+        expect(state.layers.starlink).toBe(true);
+
+        useDashboardStore.getState().setTimezoneLabel('America/Chicago', 'CHI');
+        useDashboardStore.getState().toggleTimezone('America/Chicago');
+        expect(useDashboardStore.getState().clockSettings.activeTimezones).toContain(
+            'America/Chicago'
+        );
+        expect(useDashboardStore.getState().clockSettings.customLabels?.['America/Chicago']).toBe(
+            'CHI'
+        );
+
+        useDashboardStore
+            .getState()
+            .applyUrlOverrides('?scene=geochron&kiosk=1&kioskInterval=45&home=40.71,-74.0,NYC&sky=1');
+        state = useDashboardStore.getState();
+        expect(state.activeScene).toBe('geochron');
+        expect(state.dayNightMode).toBe(true);
+        expect(state.kioskTour).toBe(true);
+        expect(state.kioskIntervalSec).toBe(45);
+        expect(state.homeLocation).toEqual({ lat: 40.71, lon: -74.0, label: 'NYC' });
+        expect(state.showLocalSky).toBe(true);
     });
 });

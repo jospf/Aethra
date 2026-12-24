@@ -3,11 +3,15 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import type {
     ClockSettings,
     FocusLocation,
+    HomeLocation,
     LayerKey,
     LayerVisibilityState,
     MapProjectionId,
-    MapStyleId
+    MapStyleId,
+    SceneId
 } from '../types/telemetry';
+import { getScenePreset } from '../utils/scenes';
+import { isValidIanaTimezone } from '../utils/timezones';
 
 const VALID_STYLES = new Set<MapStyleId>(['satellite', 'dark', 'light', 'grey']);
 const DEFAULT_TIMEZONES: string[] = [
@@ -96,10 +100,16 @@ function parseBoolParam(val: string | null): boolean | null {
 export interface DashboardState {
     mapStyle: MapStyleId;
     projection: MapProjectionId;
+    activeScene: SceneId | null;
+    kioskTour: boolean;
+    kioskIntervalSec: number;
     dayNightMode: boolean;
     tvMode: boolean;
     showTicker: boolean;
     showSpaceWeather: boolean;
+    showLocalSky: boolean;
+    pickingHomeLocation: boolean;
+    homeLocation: HomeLocation | null;
     showTimezones: boolean;
     showDateLine: boolean;
     layers: LayerVisibilityState;
@@ -111,6 +121,10 @@ export interface DashboardActions {
     setMapStyle: (mapStyle: MapStyleId) => void;
     setProjection: (projection: MapProjectionId) => void;
     toggleProjection: () => void;
+    applyScene: (sceneId: SceneId) => void;
+    toggleKioskTour: () => void;
+    setKioskTour: (enabled: boolean) => void;
+    setKioskIntervalSec: (seconds: number) => void;
     toggleLayer: (key: LayerKey) => void;
     setDayNightMode: (enabled: boolean) => void;
     toggleDayNightMode: () => void;
@@ -118,10 +132,16 @@ export interface DashboardActions {
     toggleTicker: () => void;
     toggleSpaceWeather: () => void;
     setShowSpaceWeather: (open: boolean) => void;
+    toggleLocalSky: () => void;
+    setShowLocalSky: (open: boolean) => void;
+    setHomeLocation: (location: HomeLocation | null) => void;
+    setPickingHomeLocation: (picking: boolean) => void;
     toggleTimezones: () => void;
     toggleDateLine: () => void;
     toggleClockSetting: (key: 'showStardate' | 'use24Hour') => void;
     toggleTimezone: (tz: string) => void;
+    removeTimezone: (tz: string) => void;
+    setTimezoneLabel: (tz: string, label: string) => void;
     locate: (lat: number, lon: number, zoom?: number) => void;
     applyUrlOverrides: (searchString: string) => void;
 }
@@ -132,10 +152,15 @@ type PersistedDashboardSlice = Pick<
     DashboardState,
     | 'mapStyle'
     | 'projection'
+    | 'activeScene'
+    | 'kioskTour'
+    | 'kioskIntervalSec'
     | 'dayNightMode'
     | 'tvMode'
     | 'showTicker'
     | 'showSpaceWeather'
+    | 'showLocalSky'
+    | 'homeLocation'
     | 'showTimezones'
     | 'showDateLine'
     | 'layers'
@@ -147,36 +172,71 @@ export const useDashboardStore = create<DashboardStore>()(
         (set) => ({
             mapStyle: 'satellite',
             projection: 'mercator',
+            activeScene: null,
+            kioskTour: false,
+            kioskIntervalSec: 60,
             dayNightMode: false,
             tvMode: detectInitialTvMode(),
             showTicker: true,
             showSpaceWeather: false,
+            showLocalSky: false,
+            pickingHomeLocation: false,
+            homeLocation: null,
             showTimezones: false,
             showDateLine: true,
             layers: { ...DEFAULT_LAYERS },
             clockSettings: {
                 showStardate: true,
                 use24Hour: false,
-                activeTimezones: [...DEFAULT_TIMEZONES]
+                activeTimezones: [...DEFAULT_TIMEZONES],
+                customLabels: {}
             },
             focusLocation: null,
 
             setMapStyle: (mapStyle) => {
                 if (VALID_STYLES.has(mapStyle)) {
-                    set({ mapStyle });
+                    set({ mapStyle, activeScene: null });
                 }
             },
 
             setProjection: (projection) => {
                 if (projection === 'mercator' || projection === 'globe') {
-                    set({ projection });
+                    set({ projection, activeScene: null });
                 }
             },
 
             toggleProjection: () =>
                 set((state) => ({
-                    projection: state.projection === 'globe' ? 'mercator' : 'globe'
+                    projection: state.projection === 'globe' ? 'mercator' : 'globe',
+                    activeScene: null
                 })),
+
+            applyScene: (sceneId) => {
+                const preset = getScenePreset(sceneId);
+                if (!preset) return;
+                const enabledSet = new Set<LayerKey>(preset.enabledLayers);
+                const nextLayers: LayerVisibilityState = { ...DEFAULT_LAYERS };
+                for (const key of Object.keys(DEFAULT_LAYERS) as LayerKey[]) {
+                    nextLayers[key] = enabledSet.has(key);
+                }
+                set({
+                    activeScene: preset.id,
+                    mapStyle: preset.mapStyle,
+                    projection: preset.projection,
+                    dayNightMode: preset.dayNightMode,
+                    showDateLine: preset.showDateLine,
+                    showSpaceWeather: preset.showSpaceWeather,
+                    layers: nextLayers
+                });
+            },
+
+            toggleKioskTour: () => set((state) => ({ kioskTour: !state.kioskTour })),
+            setKioskTour: (enabled) => set({ kioskTour: Boolean(enabled) }),
+            setKioskIntervalSec: (seconds) => {
+                if (Number.isFinite(seconds) && seconds >= 10 && seconds <= 600) {
+                    set({ kioskIntervalSec: Math.round(seconds) });
+                }
+            },
 
             toggleLayer: (key) =>
                 set((state) => {
@@ -189,12 +249,13 @@ export const useDashboardStore = create<DashboardStore>()(
                     if (key === 'iss' && nextVal && !state.layers.issTrack) {
                         nextLayers.issTrack = true;
                     }
-                    return { layers: nextLayers };
+                    return { layers: nextLayers, activeScene: null };
                 }),
 
             setDayNightMode: (enabled) =>
                 set((state) => ({
                     dayNightMode: Boolean(enabled),
+                    activeScene: null,
                     layers: enabled
                         ? { ...state.layers, night: true, cityLights: true }
                         : state.layers
@@ -205,6 +266,7 @@ export const useDashboardStore = create<DashboardStore>()(
                     const next = !state.dayNightMode;
                     return {
                         dayNightMode: next,
+                        activeScene: null,
                         layers: next
                             ? { ...state.layers, night: true, cityLights: true }
                             : state.layers
@@ -226,6 +288,15 @@ export const useDashboardStore = create<DashboardStore>()(
             toggleSpaceWeather: () =>
                 set((state) => ({ showSpaceWeather: !state.showSpaceWeather })),
             setShowSpaceWeather: (open) => set({ showSpaceWeather: Boolean(open) }),
+            toggleLocalSky: () => set((state) => ({ showLocalSky: !state.showLocalSky })),
+            setShowLocalSky: (open) => set({ showLocalSky: Boolean(open) }),
+            setHomeLocation: (location) =>
+                set((state) => ({
+                    homeLocation: location,
+                    pickingHomeLocation: false,
+                    showLocalSky: location ? true : state.showLocalSky
+                })),
+            setPickingHomeLocation: (picking) => set({ pickingHomeLocation: Boolean(picking) }),
             toggleTimezones: () => set((state) => ({ showTimezones: !state.showTimezones })),
             toggleDateLine: () => set((state) => ({ showDateLine: !state.showDateLine })),
 
@@ -239,6 +310,7 @@ export const useDashboardStore = create<DashboardStore>()(
 
             toggleTimezone: (tz) =>
                 set((state) => {
+                    if (!isValidIanaTimezone(tz)) return state;
                     const active = state.clockSettings.activeTimezones;
                     const next = active.includes(tz)
                         ? active.filter((item) => item !== tz)
@@ -247,6 +319,33 @@ export const useDashboardStore = create<DashboardStore>()(
                         clockSettings: {
                             ...state.clockSettings,
                             activeTimezones: next
+                        }
+                    };
+                }),
+
+            removeTimezone: (tz) =>
+                set((state) => ({
+                    clockSettings: {
+                        ...state.clockSettings,
+                        activeTimezones: state.clockSettings.activeTimezones.filter(
+                            (item) => item !== tz
+                        )
+                    }
+                })),
+
+            setTimezoneLabel: (tz, label) =>
+                set((state) => {
+                    const nextLabels = { ...(state.clockSettings.customLabels ?? {}) };
+                    const trimmed = label.trim();
+                    if (trimmed) {
+                        nextLabels[tz] = trimmed;
+                    } else {
+                        delete nextLabels[tz];
+                    }
+                    return {
+                        clockSettings: {
+                            ...state.clockSettings,
+                            customLabels: nextLabels
                         }
                     };
                 }),
@@ -260,6 +359,61 @@ export const useDashboardStore = create<DashboardStore>()(
                 if (!searchString) return;
                 const params = new URLSearchParams(searchString);
                 const patch: Partial<DashboardState> = {};
+
+                const scenePreset = getScenePreset(params.get('scene'));
+                if (scenePreset) {
+                    const enabledSet = new Set<LayerKey>(scenePreset.enabledLayers);
+                    const sceneLayers: LayerVisibilityState = { ...DEFAULT_LAYERS };
+                    for (const key of Object.keys(DEFAULT_LAYERS) as LayerKey[]) {
+                        sceneLayers[key] = enabledSet.has(key);
+                    }
+                    patch.activeScene = scenePreset.id;
+                    patch.mapStyle = scenePreset.mapStyle;
+                    patch.projection = scenePreset.projection;
+                    patch.dayNightMode = scenePreset.dayNightMode;
+                    patch.showDateLine = scenePreset.showDateLine;
+                    patch.showSpaceWeather = scenePreset.showSpaceWeather;
+                    patch.layers = sceneLayers;
+                }
+
+                const kiosk = parseBoolParam(params.get('kiosk'));
+                if (kiosk !== null) {
+                    patch.kioskTour = kiosk;
+                }
+
+                const kioskInt = params.get('kioskInterval');
+                if (kioskInt) {
+                    const parsedSec = Number(kioskInt);
+                    if (Number.isFinite(parsedSec) && parsedSec >= 10 && parsedSec <= 600) {
+                        patch.kioskIntervalSec = Math.round(parsedSec);
+                    }
+                }
+
+                const homeParam = params.get('home');
+                if (homeParam) {
+                    const parts = homeParam.split(',').map((s) => s.trim());
+                    const lat = Number(parts[0]);
+                    const lon = Number(parts[1]);
+                    if (
+                        Number.isFinite(lat) &&
+                        Number.isFinite(lon) &&
+                        lat >= -90 &&
+                        lat <= 90 &&
+                        lon >= -180 &&
+                        lon <= 180
+                    ) {
+                        patch.homeLocation = {
+                            lat,
+                            lon,
+                            label: parts.slice(2).join(', ') || 'Home'
+                        };
+                    }
+                }
+
+                const sky = parseBoolParam(params.get('sky'));
+                if (sky !== null) {
+                    patch.showLocalSky = sky;
+                }
 
                 const style = params.get('style')?.toLowerCase() as MapStyleId | undefined;
                 if (style && VALID_STYLES.has(style)) {
@@ -339,7 +493,7 @@ export const useDashboardStore = create<DashboardStore>()(
                         const zones = tzParam
                             .split(',')
                             .map((s) => s.trim())
-                            .filter(Boolean);
+                            .filter((z) => isValidIanaTimezone(z));
                         if (zones.length > 0) {
                             nextState.clockSettings = {
                                 ...state.clockSettings,
@@ -359,10 +513,15 @@ export const useDashboardStore = create<DashboardStore>()(
             partialize: (state): PersistedDashboardSlice => ({
                 mapStyle: state.mapStyle,
                 projection: state.projection,
+                activeScene: state.activeScene,
+                kioskTour: state.kioskTour,
+                kioskIntervalSec: state.kioskIntervalSec,
                 dayNightMode: state.dayNightMode,
                 tvMode: state.tvMode,
                 showTicker: state.showTicker,
                 showSpaceWeather: state.showSpaceWeather,
+                showLocalSky: state.showLocalSky,
+                homeLocation: state.homeLocation,
                 showTimezones: state.showTimezones,
                 showDateLine: state.showDateLine,
                 layers: state.layers,
@@ -382,8 +541,13 @@ export const useDashboardStore = create<DashboardStore>()(
                     },
                     clockSettings: {
                         ...currentState.clockSettings,
-                        ...(persisted.clockSettings ?? {})
+                        ...(persisted.clockSettings ?? {}),
+                        customLabels: {
+                            ...(currentState.clockSettings.customLabels ?? {}),
+                            ...(persisted.clockSettings?.customLabels ?? {})
+                        }
                     },
+                    pickingHomeLocation: false,
                     focusLocation: null
                 };
             }

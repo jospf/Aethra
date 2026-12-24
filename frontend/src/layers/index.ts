@@ -6,6 +6,7 @@ import { cloudCoverLayer } from './cloudCoverLayer';
 import { dateLineLayer } from './dateLineLayer';
 import { earthquakesLayer } from './earthquakesLayer';
 import { flightsLayer } from './flightsLayer';
+import { homeLayer } from './homeLayer';
 import { precipitationLayer } from './precipitationLayer';
 import { satellitesLayer } from './satellitesLayer';
 import { shipsLayer } from './shipsLayer';
@@ -33,5 +34,6 @@ export const MAP_LAYERS: MapLayerController[] = [
     shipsLayer,
     flightsLayer,
     sunMoonLayer,
-    satellitesLayer
+    satellitesLayer,
+    homeLayer
 ];

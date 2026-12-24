@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useDashboardStore } from '../../store/useDashboardStore';
 import type {
     FlightTrafficMetadata,
@@ -9,7 +9,12 @@ import type {
     ShipTrafficMetadata,
     SpaceWeatherState
 } from '../../types/telemetry';
-import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
+import { DASHBOARD_SCENES } from '../../utils/scenes';
+import {
+    formatUtcOffsetLabel,
+    getTimezoneShortLabel,
+    searchTimezones
+} from '../../utils/timezones';
 
 interface ToggleRowProps {
     label: string;
@@ -124,11 +129,20 @@ export default function Sidebar({
     spaceWeather
 }: SidebarProps) {
     const [isOpen, setIsOpen] = useState(false);
+    const [tzSearch, setTzSearch] = useState('');
+    const [editingTz, setEditingTz] = useState<string | null>(null);
+    const [editLabelDraft, setEditLabelDraft] = useState('');
 
     const mapStyle = useDashboardStore((s) => s.mapStyle);
     const setMapStyle = useDashboardStore((s) => s.setMapStyle);
     const projection = useDashboardStore((s) => s.projection);
     const setProjection = useDashboardStore((s) => s.setProjection);
+    const activeScene = useDashboardStore((s) => s.activeScene);
+    const applyScene = useDashboardStore((s) => s.applyScene);
+    const kioskTour = useDashboardStore((s) => s.kioskTour);
+    const toggleKioskTour = useDashboardStore((s) => s.toggleKioskTour);
+    const kioskIntervalSec = useDashboardStore((s) => s.kioskIntervalSec);
+    const setKioskIntervalSec = useDashboardStore((s) => s.setKioskIntervalSec);
     const layers = useDashboardStore((s) => s.layers);
     const toggleLayer = useDashboardStore((s) => s.toggleLayer);
     const dayNightMode = useDashboardStore((s) => s.dayNightMode);
@@ -141,12 +155,22 @@ export default function Sidebar({
     const toggleTicker = useDashboardStore((s) => s.toggleTicker);
     const showSpaceWeather = useDashboardStore((s) => s.showSpaceWeather);
     const toggleSpaceWeather = useDashboardStore((s) => s.toggleSpaceWeather);
+    const showLocalSky = useDashboardStore((s) => s.showLocalSky);
+    const toggleLocalSky = useDashboardStore((s) => s.toggleLocalSky);
+    const homeLocation = useDashboardStore((s) => s.homeLocation);
     const tvMode = useDashboardStore((s) => s.tvMode);
     const toggleTvMode = useDashboardStore((s) => s.toggleTvMode);
     const clockSettings = useDashboardStore((s) => s.clockSettings);
     const toggleClockSetting = useDashboardStore((s) => s.toggleClockSetting);
     const toggleTimezone = useDashboardStore((s) => s.toggleTimezone);
+    const removeTimezone = useDashboardStore((s) => s.removeTimezone);
+    const setTimezoneLabel = useDashboardStore((s) => s.setTimezoneLabel);
     const locate = useDashboardStore((s) => s.locate);
+
+    const matchingTimezones = useMemo(() => {
+        const activeSet = new Set(clockSettings.activeTimezones);
+        return searchTimezones(tzSearch, 14).filter((tz) => !activeSet.has(tz));
+    }, [tzSearch, clockSettings.activeTimezones]);
 
     useEffect(() => {
         const closeHandler = () => setIsOpen(false);
@@ -207,6 +231,56 @@ export default function Sidebar({
                         isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
                     }`}
                 >
+                    <h2 className="text-lg font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent mb-2.5">
+                        Scenes & Kiosk
+                    </h2>
+                    <div className="grid grid-cols-2 gap-1.5 mb-2.5">
+                        {DASHBOARD_SCENES.map((scene) => (
+                            <button
+                                key={scene.id}
+                                type="button"
+                                title={scene.description}
+                                onClick={() => applyScene(scene.id)}
+                                className={`px-2 py-1.5 rounded-md text-[0.62rem] font-semibold uppercase tracking-wider border text-left transition-all ${
+                                    activeScene === scene.id
+                                        ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200 shadow-[0_0_10px_rgba(16,185,129,0.28)]'
+                                        : 'bg-transparent border-white/10 text-gray-400 hover:border-white/30 hover:text-gray-200'
+                                }`}
+                            >
+                                {scene.shortName}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="mb-5 p-2.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 space-y-2">
+                        <ToggleRow
+                            label="Kiosk Auto-Tour"
+                            subtitle={`Cycle scenes every ${kioskIntervalSec}s`}
+                            checked={kioskTour}
+                            onToggle={toggleKioskTour}
+                            activeColor="bg-emerald-500"
+                            compact
+                        />
+                        {kioskTour && (
+                            <div className="grid grid-cols-3 gap-1">
+                                {[30, 60, 120].map((sec) => (
+                                    <button
+                                        key={sec}
+                                        type="button"
+                                        onClick={() => setKioskIntervalSec(sec)}
+                                        className={`py-1 rounded text-[0.58rem] font-mono border transition-colors ${
+                                            kioskIntervalSec === sec
+                                                ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                                                : 'border-white/10 text-gray-400 hover:text-white'
+                                        }`}
+                                    >
+                                        {sec}s
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
                     <h2 className="text-lg font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent mb-3">
                         Map Style
                     </h2>
@@ -392,6 +466,26 @@ export default function Sidebar({
                             onToggle={toggleSpaceWeather}
                             activeColor="bg-amber-500"
                         />
+
+                        <div className="space-y-1.5">
+                            <ToggleRow
+                                label="Home Sky & ISS Pass"
+                                subtitle={
+                                    homeLocation
+                                        ? `${homeLocation.label} (${homeLocation.lat.toFixed(1)}°, ${homeLocation.lon.toFixed(1)}°)`
+                                        : 'Set home pin for sky & passes'
+                                }
+                                checked={showLocalSky}
+                                onToggle={toggleLocalSky}
+                                activeColor="bg-emerald-500"
+                            />
+                            {homeLocation && (
+                                <LocateButton
+                                    label={`Locate ${homeLocation.label}`}
+                                    onClick={() => locate(homeLocation.lat, homeLocation.lon, 4.5)}
+                                />
+                            )}
+                        </div>
                     </div>
 
                     <div className="mt-5 pt-5 border-t border-white/10">
@@ -568,23 +662,123 @@ export default function Sidebar({
                                 activeColor="bg-purple-500"
                             />
 
-                            <div className="pt-2 space-y-2">
-                                <span className="text-[0.65rem] text-gray-500 uppercase tracking-widest font-bold block">
-                                    Active Timezones
-                                </span>
-                                {AVAILABLE_TIMEZONES.map((tz) => {
-                                    const isActive = clockSettings.activeTimezones.includes(tz.tz);
-                                    return (
-                                        <ToggleRow
-                                            key={tz.tz}
-                                            label={tz.label}
-                                            checked={isActive}
-                                            onToggle={() => toggleTimezone(tz.tz)}
-                                            activeColor="bg-purple-500/60"
-                                            compact
-                                        />
-                                    );
-                                })}
+                            <div className="pt-2 space-y-2.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[0.65rem] text-gray-500 uppercase tracking-widest font-bold">
+                                        World Clocks ({clockSettings.activeTimezones.length})
+                                    </span>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    {clockSettings.activeTimezones.map((tz) => {
+                                        const label = getTimezoneShortLabel(
+                                            tz,
+                                            clockSettings.customLabels
+                                        );
+                                        const isEditing = editingTz === tz;
+                                        return (
+                                            <div
+                                                key={tz}
+                                                className="flex items-center justify-between gap-1.5 bg-slate-950/60 border border-white/10 rounded-lg px-2 py-1.5"
+                                            >
+                                                {isEditing ? (
+                                                    <form
+                                                        onSubmit={(e) => {
+                                                            e.preventDefault();
+                                                            setTimezoneLabel(tz, editLabelDraft);
+                                                            setEditingTz(null);
+                                                        }}
+                                                        className="flex items-center gap-1 flex-1 min-w-0"
+                                                    >
+                                                        <input
+                                                            type="text"
+                                                            value={editLabelDraft}
+                                                            onChange={(e) =>
+                                                                setEditLabelDraft(e.target.value)
+                                                            }
+                                                            maxLength={14}
+                                                            autoFocus
+                                                            className="w-full px-1.5 py-0.5 rounded bg-slate-900 border border-purple-400/60 text-xs font-mono text-white focus:outline-none"
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="text-[0.6rem] font-mono text-emerald-400 hover:text-emerald-200 uppercase px-1"
+                                                        >
+                                                            Save
+                                                        </button>
+                                                    </form>
+                                                ) : (
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="text-xs font-mono font-semibold text-purple-200 truncate">
+                                                            {label}
+                                                        </div>
+                                                        <div className="text-[0.55rem] font-mono text-gray-500 truncate">
+                                                            {tz} • {formatUtcOffsetLabel(tz)}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                                {!isEditing && (
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            title="Rename city label"
+                                                            aria-label={`Rename ${tz}`}
+                                                            onClick={() => {
+                                                                setEditingTz(tz);
+                                                                setEditLabelDraft(label);
+                                                            }}
+                                                            className="text-[0.65rem] text-gray-500 hover:text-purple-300 px-1"
+                                                        >
+                                                            ✎
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            title="Remove timezone"
+                                                            aria-label={`Remove ${tz}`}
+                                                            onClick={() => removeTimezone(tz)}
+                                                            className="text-[0.65rem] text-gray-500 hover:text-red-400 px-1"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+
+                                <div className="space-y-1.5 pt-1">
+                                    <input
+                                        type="text"
+                                        aria-label="Search IANA timezones"
+                                        value={tzSearch}
+                                        onChange={(e) => setTzSearch(e.target.value)}
+                                        placeholder="Search 400+ cities / IANA zones..."
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-white/10 text-xs font-mono text-white placeholder-gray-500 focus:outline-none focus:border-purple-400/60"
+                                    />
+                                    {matchingTimezones.length > 0 && (
+                                        <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                                            {matchingTimezones.map((tz) => (
+                                                <button
+                                                    key={tz}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        toggleTimezone(tz);
+                                                        setTzSearch('');
+                                                    }}
+                                                    className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-slate-900/60 hover:bg-purple-500/20 border border-white/5 hover:border-purple-400/40 text-left transition-colors"
+                                                >
+                                                    <span className="text-[0.65rem] font-mono text-gray-200 truncate">
+                                                        {tz.replace(/_/g, ' ')}
+                                                    </span>
+                                                    <span className="text-[0.58rem] font-mono text-purple-300 shrink-0">
+                                                        {formatUtcOffsetLabel(tz)} +
+                                                    </span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

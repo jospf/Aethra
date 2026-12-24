@@ -36,6 +36,7 @@ registerNightLightsProtocol();
 const BASE_STYLES: readonly MapStyleId[] = ['satellite', 'dark', 'light', 'grey'];
 
 const INTERACTIVE_LAYER_PRIORITY = [
+    'home-layer',
     'iss-layer',
     'tiangong-layer',
     'hubble-layer',
@@ -159,6 +160,11 @@ export default function Map({
     const showTimezones = useDashboardStore((s) => s.showTimezones);
     const focusLocation = useDashboardStore((s) => s.focusLocation);
     const locate = useDashboardStore((s) => s.locate);
+    const homeLocation = useDashboardStore((s) => s.homeLocation);
+    const pickingHomeLocation = useDashboardStore((s) => s.pickingHomeLocation);
+    const setHomeLocation = useDashboardStore((s) => s.setHomeLocation);
+    const setPickingHomeLocation = useDashboardStore((s) => s.setPickingHomeLocation);
+    const setShowLocalSky = useDashboardStore((s) => s.setShowLocalSky);
 
     const { twilightCollection, subsolarPoint } = useTerminator();
     const {
@@ -307,6 +313,7 @@ export default function Map({
             issTrack,
             tiangongData,
             hubbleData,
+            homeLocation,
             selectedEntity: activeSelectedEntity,
             constellations
         };
@@ -341,6 +348,7 @@ export default function Map({
         issTrack,
         tiangongData,
         hubbleData,
+        homeLocation,
         activeSelectedEntity,
         constellations
     ]);
@@ -389,7 +397,7 @@ export default function Map({
         });
     }, [focusLocation, isMapLoaded]);
 
-    // Priority-ordered universal click & hover inspection
+    // Priority-ordered universal click & hover inspection (plus Home Pin pick mode)
     useEffect(() => {
         const map = mapRef.current;
         if (!isMapLoaded || !isMapAlive(map)) return;
@@ -397,7 +405,24 @@ export default function Map({
         const getExistingLayers = () =>
             INTERACTIVE_LAYER_PRIORITY.filter((id) => Boolean(map.getLayer(id)));
 
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && useDashboardStore.getState().pickingHomeLocation) {
+                setPickingHomeLocation(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+
         const onMapClick = (event: MapLayerMouseEvent) => {
+            if (useDashboardStore.getState().pickingHomeLocation) {
+                const existingLabel = useDashboardStore.getState().homeLocation?.label || 'Home';
+                setHomeLocation({
+                    lat: Math.round(event.lngLat.lat * 10000) / 10000,
+                    lon: Math.round(event.lngLat.lng * 10000) / 10000,
+                    label: existingLabel
+                });
+                return;
+            }
+
             const queryLayers = getExistingLayers();
             if (queryLayers.length === 0) {
                 setSelectedEntity(null);
@@ -430,6 +455,11 @@ export default function Map({
                 }
             }
 
+            if (bestFeature.layer.id === 'home-layer') {
+                setShowLocalSky(true);
+                return;
+            }
+
             const coords: [number, number] =
                 bestFeature.geometry && bestFeature.geometry.type === 'Point'
                     ? [bestFeature.geometry.coordinates[0], bestFeature.geometry.coordinates[1]]
@@ -444,6 +474,10 @@ export default function Map({
         };
 
         const onMouseMove = (event: MapLayerMouseEvent) => {
+            if (useDashboardStore.getState().pickingHomeLocation) {
+                map.getCanvas().style.cursor = 'crosshair';
+                return;
+            }
             if (map.isMoving()) return;
             const queryLayers = getExistingLayers();
             if (queryLayers.length === 0) {
@@ -465,13 +499,14 @@ export default function Map({
         map.on('mousemove', onMouseMove);
 
         return () => {
+            window.removeEventListener('keydown', onKeyDown);
             map.off('click', onMapClick);
             map.off('mousemove', onMouseMove);
             if (isMapAlive(map)) {
                 map.getCanvas().style.cursor = '';
             }
         };
-    }, [isMapLoaded]);
+    }, [isMapLoaded, setHomeLocation, setPickingHomeLocation, setShowLocalSky]);
 
     // Dismiss detail card if its owning layer is toggled off
     useEffect(() => {
@@ -484,6 +519,18 @@ export default function Map({
         <div className="map-wrap relative w-full h-full bg-[#0b0e14]">
             <div ref={containerRef} className="w-full h-full absolute inset-0" />
             <MapHudOverlays mapInstance={mapInstance} isMapLoaded={isMapLoaded} />
+            {pickingHomeLocation && (
+                <div className="absolute top-28 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-full bg-emerald-950/90 border border-emerald-400/60 backdrop-blur-xl text-xs font-mono text-emerald-200 shadow-2xl pointer-events-auto">
+                    <span>Click anywhere on the map to place your Home Pin</span>
+                    <button
+                        type="button"
+                        onClick={() => setPickingHomeLocation(false)}
+                        className="text-emerald-400 hover:text-white uppercase text-[0.65rem]"
+                    >
+                        Cancel
+                    </button>
+                </div>
+            )}
             {layers.precipitation && (
                 <RadarPlaybackBar
                     frames={radarFrames}

@@ -8,6 +8,7 @@ import {
     computeTrack,
     findStation,
     parseTleText,
+    predictNextIssPasses,
     propagateSingle
 } from '../src/utils/orbital';
 
@@ -132,6 +133,30 @@ describe('orbital propagation helpers', () => {
             for (let i = 1; i < seg.length; i++) {
                 expect(Math.abs(seg[i][0] - seg[i - 1][0])).toBeLessThanOrEqual(180);
             }
+        }
+    });
+
+    it('predicts upcoming ISS overhead passes above 10° elevation for an observer', () => {
+        const sats = parseTleText(seedTle);
+        const iss = findStation(sats, 'ISS (ZARYA)', 25544);
+        expect(iss).not.toBeNull();
+
+        const passes = predictNextIssPasses(
+            iss!,
+            40.7128,
+            -74.006,
+            new Date('2026-01-16T00:00:00Z'),
+            24,
+            10,
+            3
+        );
+        expect(passes.length).toBeGreaterThanOrEqual(1);
+        for (const pass of passes) {
+            expect(pass.maxElevationDeg).toBeGreaterThanOrEqual(10);
+            expect(pass.durationSec).toBeGreaterThanOrEqual(30);
+            expect(Date.parse(pass.losTime)).toBeGreaterThan(Date.parse(pass.aosTime));
+            expect(pass.aosCompass.length).toBeGreaterThan(0);
+            expect(pass.losCompass.length).toBeGreaterThan(0);
         }
     });
 });

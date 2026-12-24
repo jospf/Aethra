@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
     AVAILABLE_TIMEZONES,
     computeMeridianOffsetHours,
-    getMilitaryLetter
+    formatUtcOffsetLabel,
+    getAllIanaTimezones,
+    getMilitaryLetter,
+    getTimezoneShortLabel,
+    isValidIanaTimezone,
+    searchTimezones
 } from '../src/utils/timezones';
 
 describe('timezones utilities', () => {
@@ -35,5 +40,22 @@ describe('timezones utilities', () => {
         for (let offset = -12; offset <= 12; offset++) {
             expect(getMilitaryLetter(offset)).not.toBe('J');
         }
+    });
+
+    it('supports full IANA search, validation, custom labels, and UTC offsets', () => {
+        const all = getAllIanaTimezones();
+        expect(all.length).toBeGreaterThan(30);
+        expect(all[0]).toBe('UTC');
+
+        expect(isValidIanaTimezone('America/Chicago')).toBe(true);
+        expect(isValidIanaTimezone('Invalid/Not_A_Zone')).toBe(false);
+
+        const chicago = searchTimezones('chicago', 10);
+        expect(chicago).toContain('America/Chicago');
+
+        expect(getTimezoneShortLabel('America/Chicago')).toBe('Chicago');
+        expect(getTimezoneShortLabel('America/Chicago', { 'America/Chicago': 'CHI' })).toBe('CHI');
+        expect(getTimezoneShortLabel('America/New_York')).toBe('NYC');
+        expect(formatUtcOffsetLabel('UTC')).toBe('UTC+0');
     });
 });

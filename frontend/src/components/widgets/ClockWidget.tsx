@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ClockSettings } from '../../types/telemetry';
 import { calculateStardate } from '../../utils/stardate';
-import { AVAILABLE_TIMEZONES } from '../../utils/timezones';
+import {
+    AVAILABLE_TIMEZONES,
+    getTimezoneShortLabel,
+    isValidIanaTimezone
+} from '../../utils/timezones';
 
 interface TimezoneClockProps {
     tz: string;
@@ -38,7 +42,7 @@ const TimezoneClock = ({ tz, label, now, use24Hour }: TimezoneClockProps) => {
                 </span>
                 {ampm && <span className="font-bold text-gray-400 text-[0.62rem]">{ampm}</span>}
             </div>
-            <div className="uppercase tracking-[0.2em] text-blue-400 font-bold mt-0.5 text-[0.62rem]">
+            <div className="uppercase tracking-[0.16em] text-blue-400 font-bold mt-0.5 text-[0.62rem] max-w-[7rem] truncate">
                 {label}
             </div>
         </div>
@@ -65,8 +69,18 @@ export const ClockWidget = ({ settings, now: externalNow }: ClockWidgetProps) =>
     const showStardate = settings?.showStardate ?? true;
     const use24Hour = Boolean(settings?.use24Hour);
     const activeTimezones = settings?.activeTimezones ?? AVAILABLE_TIMEZONES.map((t) => t.tz);
+    const customLabels = settings?.customLabels;
 
-    const visibleTimezones = AVAILABLE_TIMEZONES.filter((tz) => activeTimezones.includes(tz.tz));
+    const visibleTimezones = useMemo(
+        () =>
+            activeTimezones
+                .filter((tz) => isValidIanaTimezone(tz))
+                .map((tz) => ({
+                    tz,
+                    label: getTimezoneShortLabel(tz, customLabels)
+                })),
+        [activeTimezones, customLabels]
+    );
 
     if (!showStardate && visibleTimezones.length === 0) return null;
 
@@ -87,6 +101,7 @@ export const ClockWidget = ({ settings, now: externalNow }: ClockWidgetProps) =>
                     {visibleTimezones.map((tz) => (
                         <div
                             key={tz.tz}
+                            title={tz.tz}
                             className="bg-gray-900/40 backdrop-blur-md border border-white/5 rounded-xl hover:bg-gray-900/60 transition-all duration-300 p-1.5"
                         >
                             <TimezoneClock

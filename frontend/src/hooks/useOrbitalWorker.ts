@@ -2,6 +2,8 @@ import type { Feature, MultiLineString } from 'geojson';
 import { useEffect, useRef, useState } from 'react';
 import type {
     ConstellationMap,
+    HomeLocation,
+    IssPassPrediction,
     OrbitalPosition,
     SatelliteGroup,
     TleGroup,
@@ -16,12 +18,14 @@ export interface OrbitalWorkerOptions {
     stationsActive?: boolean;
     trackActive?: boolean;
     hubbleActive?: boolean;
+    homeLocation?: HomeLocation | null;
     activeGroups?: SatelliteGroup[];
 }
 
 export interface OrbitalWorkerState {
     issData: OrbitalPosition | null;
     issTrack: Feature<MultiLineString> | null;
+    issPasses: IssPassPrediction[];
     tiangongData: OrbitalPosition | null;
     hubbleData: OrbitalPosition | null;
     constellations: ConstellationMap;
@@ -36,6 +40,7 @@ export function useOrbitalWorker({
     stationsActive = false,
     trackActive = false,
     hubbleActive = false,
+    homeLocation = null,
     activeGroups = []
 }: OrbitalWorkerOptions = {}): OrbitalWorkerState {
     const workerRef = useRef<Worker | null>(null);
@@ -45,6 +50,7 @@ export function useOrbitalWorker({
     const [orbitalState, setOrbitalState] = useState<OrbitalWorkerState>({
         issData: null,
         issTrack: null,
+        issPasses: [],
         tiangongData: null,
         hubbleData: null,
         constellations: {}
@@ -79,6 +85,7 @@ export function useOrbitalWorker({
             setOrbitalState((prev) => ({
                 issData: msg.issData ?? prev.issData,
                 issTrack: msg.issTrack ?? prev.issTrack,
+                issPasses: msg.issPasses ?? prev.issPasses,
                 tiangongData: msg.tiangongData ?? prev.tiangongData,
                 hubbleData: msg.hubbleData ?? prev.hubbleData,
                 constellations: msg.constellations
@@ -103,13 +110,14 @@ export function useOrbitalWorker({
         if (!worker || workerFailed) return;
 
         const groups = (groupsKey ? groupsKey.split(',') : []) as SatelliteGroup[];
-        const needStations = stationsActive || trackActive;
+        const needStations = stationsActive || trackActive || Boolean(homeLocation);
 
         worker.postMessage({
             type: 'SET_ACTIVE',
-            stations: needStations,
+            stations: stationsActive || trackActive,
             track: trackActive,
             hubble: hubbleActive,
+            homeLocation,
             groups
         });
 
@@ -153,12 +161,13 @@ export function useOrbitalWorker({
             controller.abort();
             clearInterval(interval);
         };
-    }, [stationsActive, trackActive, hubbleActive, groupsKey, workerFailed]);
+    }, [stationsActive, trackActive, hubbleActive, homeLocation, groupsKey, workerFailed]);
 
     if (workerFailed) {
         return {
             issData: fallbackISS.issData,
             issTrack: fallbackISS.issTrack,
+            issPasses: [],
             tiangongData: null,
             hubbleData: null,
             constellations: {}

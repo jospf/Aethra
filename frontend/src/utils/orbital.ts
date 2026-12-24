@@ -2,13 +2,18 @@ import type { Feature, MultiLineString, Polygon, Position } from 'geojson';
 import {
     degreesLat,
     degreesLong,
+    ecfToLookAngles,
+    eciToEcf,
     eciToGeodetic,
     gstime,
     propagate,
     twoline2satrec,
     type SatRec
 } from 'satellite.js';
-import type { OrbitalPosition } from '../types/telemetry';
+import SunCalc from 'suncalc';
+import type { IssPassPrediction, OrbitalPosition } from '../types/telemetry';
+import { azimuthToCompass } from './localSky';
+import { getSubsolarPoint } from './terminator';
 
 export const EARTH_RADIUS_KM = 6371.0;
 
@@ -330,4 +335,101 @@ export function computeTrack(entry: ParsedSatellite, now: Date): Feature<MultiLi
             timestamp: now.toISOString()
         }
     };
+}
+
+function isSatelliteSunlitEcf(ecf: { x: number; y: number; z: number }, date: Date): boolean {
+    const sun = getSubsolarPoint(date);
+    // Cylindrical Earth shadow approximation in ECEF coordinates (km)
+    const dot = ecf.x * sun.sx + ecf.y * sun.sy + ecf.z * sun.sz;
+    if (dot >= 0) return true;
+    const px = ecf.x - dot * sun.sx;
+    const py = ecf.y - dot * sun.sy;
+    const pz = ecf.z - dot * sun.sz;
+    return Math.hypot(px, py, pz) > EARTH_RADIUS_KM;
+}
+
+/**
+ * Predicts upcoming overhead satellite passes above `minElevationDeg` for an observer
+ * over the next `hoursAhead` hours using client-side SGP4 look-angle geometry.
+ */
+export function predictNextIssPasses(
+    entry: ParsedSatellite,
+    observerLatDeg: number,
+    observerLonDeg: number,
+    startDate: Date = new Date(),
+    hoursAhead = 24,
+    minElevationDeg = 10,
+    maxPasses = 3
+): IssPassPrediction[] {
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const observerGd = {
+        longitude: observerLonDeg * DEG2RAD,
+        latitude: observerLatDeg * DEG2RAD,
+        height: 0
+    };
+
+    const startMs = startDate.getTime();
+    const totalSteps = Math.floor((hoursAhead * 3600) / 30);
+    const passes: IssPassPrediction[] = [];
+
+    let inPass = false;
+    let aosMs = 0;
+    let aosAzDeg = 0;
+    let maxElDeg = -90;
+    let maxMs = 0;
+    let maxEcf: { x: number; y: number; z: number } | null = null;
+    let lastAzDeg = 0;
+
+    for (let step = 0; step <= totalSteps; step++) {
+        const ms = startMs + step * 30_000;
+        const dt = new Date(ms);
+        const pv = propagate(entry.satrec, dt);
+        if (!pv || !pv.position || typeof pv.position !== 'object') {
+            continue;
+        }
+        const gmst = gstime(dt);
+        const ecf = eciToEcf(pv.position, gmst);
+        const look = ecfToLookAngles(observerGd, ecf);
+        const elDeg = look.elevation * RAD2DEG;
+        const azDeg = look.azimuth * RAD2DEG;
+
+        if (elDeg >= minElevationDeg) {
+            if (!inPass) {
+                inPass = true;
+                aosMs = ms;
+                aosAzDeg = azDeg;
+                maxElDeg = elDeg;
+                maxMs = ms;
+                maxEcf = ecf;
+            } else if (elDeg > maxElDeg) {
+                maxElDeg = elDeg;
+                maxMs = ms;
+                maxEcf = ecf;
+            }
+            lastAzDeg = azDeg;
+        } else if (inPass) {
+            inPass = false;
+            const losMs = ms;
+            const peakDate = new Date(maxMs);
+            const sunAltDeg = SunCalc.getPosition(peakDate, observerLatDeg, observerLonDeg).altitude * RAD2DEG;
+            const isVisible =
+                sunAltDeg < -4 && maxEcf !== null && isSatelliteSunlitEcf(maxEcf, peakDate);
+
+            passes.push({
+                aosTime: new Date(aosMs).toISOString(),
+                maxTime: peakDate.toISOString(),
+                losTime: new Date(losMs).toISOString(),
+                durationSec: Math.max(30, Math.round((losMs - aosMs) / 1000)),
+                maxElevationDeg: Math.round(maxElDeg * 10) / 10,
+                aosCompass: azimuthToCompass(aosAzDeg),
+                losCompass: azimuthToCompass(lastAzDeg),
+                isVisible
+            });
+
+            if (passes.length >= maxPasses) break;
+        }
+    }
+
+    return passes;
 }
